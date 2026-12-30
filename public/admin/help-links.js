@@ -41,8 +41,34 @@
     nav.appendChild(ul);
     document.body.appendChild(nav);
 
-    function update() { nav.hidden = EDITING.test(location.hash); }
+    function update() { nav.hidden = EDITING.test(location.hash); align(); }
+
+    // Decap centres its layout, so line the panel up with the Collections
+    // sidebar wherever it is (it moves with the window width).
+    function sidebar() {
+      var h = Array.prototype.filter.call(document.querySelectorAll("h2"), function (e) {
+        return e.textContent.trim() === "Collections";
+      })[0];
+      return h ? h.closest("aside") || h.parentElement : null;
+    }
+    function align() {
+      var side = sidebar();
+      if (!side) return;
+      var r = side.getBoundingClientRect();
+      if (!r.width) return;
+      nav.style.left = Math.round(r.left) + "px";
+      nav.style.width = Math.round(r.width) + "px";
+    }
+    var queued = false;
+    function later() {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; align(); });
+    }
     window.addEventListener("hashchange", update);
+    window.addEventListener("resize", later);
+    // Decap draws the sidebar after login and redraws it on navigation.
+    new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
     update();
   }
   if (document.body) add();

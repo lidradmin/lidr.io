@@ -106,6 +106,23 @@ test("help panel links to the user guide and the SEO report, and hides while edi
   await expect(help).toBeVisible();
 });
 
+test("help panel lines up with the Collections sidebar at any window width", async ({ page }) => {
+  const help = page.getByRole("navigation", { name: "Help" });
+  const side = page.locator("aside").filter({ has: page.getByRole("heading", { name: "Collections" }) });
+  for (const width of [1100, 1512, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openEditor(page, "/collections/blog");
+    await expect(page.getByText("Photo reports that hold up in a dispute")).toBeVisible();
+    await expect(async () => {
+      const [h, s] = [await help.boundingBox(), await side.boundingBox()];
+      expect(h && s).toBeTruthy();
+      expect(Math.abs(h!.x - s!.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(h!.width - s!.width)).toBeLessThanOrEqual(1);
+    }).toPass();
+    if (width === 1512) await shot(page, "14b-admin-help-aligned");
+  }
+});
+
 test("SEO: Pages → Pricing shows the Google card, the count and title problems", async ({ page }) => {
   await openEditor(page, "/collections/seo-pages/entries/pricing");
   const p = preview(page);
