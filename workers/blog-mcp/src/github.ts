@@ -14,7 +14,8 @@ class GitHubError extends Error {
   }
 }
 
-export type FileChange = { path: string; content: string | Uint8Array };
+/** A file to write, or (`delete: true`) a file to remove, in one commit. */
+export type FileChange = { path: string; content: string | Uint8Array; delete?: never } | { path: string; delete: true; content?: never };
 
 function toBase64(bytes: Uint8Array): string {
   let s = "";
@@ -89,7 +90,7 @@ export class GitHub {
     }
   }
 
-  /** One commit on main containing every file. Retries once if main moved meanwhile. */
+  /** One commit on main containing every file (writes and deletes). Retries once if main moved meanwhile. */
   async commit(repo: string, files: FileChange[], message: string): Promise<{ sha: string }> {
     for (let attempt = 1; ; attempt++) {
       let stage = "prepare";
@@ -97,8 +98,13 @@ export class GitHub {
         const ref = await this.req<{ object: { sha: string } }>("GET", `/repos/${repo}/git/ref/heads/main`);
         const base = ref.object.sha;
         const baseCommit = await this.req<{ tree: { sha: string } }>("GET", `/repos/${repo}/git/commits/${base}`);
-        const tree = [];
+        const tree: { path: string; mode: string; type: string; sha: string | null }[] = [];
         for (const f of files) {
+          if (f.delete) {
+            // Git Trees API: a null sha removes the path from the base tree.
+            tree.push({ path: f.path, mode: "100644", type: "blob", sha: null });
+            continue;
+          }
           const blob = await this.req<{ sha: string }>(
             "POST",
             `/repos/${repo}/git/blobs`,

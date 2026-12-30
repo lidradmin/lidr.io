@@ -1,0 +1,66 @@
+import { parsePostFile, parseTags } from "../../../lib/blog/validate";
+import { parseSeoFiles } from "../../../lib/seo/parse";
+import { ROUTES } from "../../../lib/seo/routes.generated";
+import type { SeoContent, SeoIssue } from "../../../lib/seo/types";
+import { validateSeo, type SeoContext } from "../../../lib/seo/validate";
+
+type ReadRepo = { readFile(repo: string, path: string): Promise<string | null>; listDir(repo: string, path: string): Promise<string[]> };
+
+export type LoadedSeo = { files: Record<string, string>; content: SeoContent; ctx: SeoContext; issues: SeoIssue[] };
+
+/**
+ * Reads the SEO files and the facts needed to validate them, the way the site
+ * build does. Differences from the build: `reserved` (the site repo's
+ * hand-written public/_redirects) isn't visible here, so the build re-checks
+ * those addresses; and a post counts as live when its settings parse and it
+ * isn't hidden (the build also drops posts with other hard problems).
+ */
+export async function loadSeo(gh: ReadRepo, repo: string): Promise<LoadedSeo> {
+  const files: Record<string, string> = {};
+  const read = async (p: string) => {
+    const t = await gh.readFile(repo, p);
+    if (t !== null) files[p] = t;
+  };
+  await read("seo/site.yml");
+  await read("authors.yml");
+  for (const f of await gh.listDir(repo, "seo/pages")) if (/\.ya?ml$/.test(f)) await read(`seo/pages/${f}`);
+  for (const f of await gh.listDir(repo, "seo/redirects")) if (/\.ya?ml$/.test(f)) await read(`seo/redirects/${f}`);
+  const tags = parseTags((await gh.readFile(repo, "tags.yml")) ?? "").tags;
+  const postSlugs: string[] = [];
+  const retired: { from: string; to: string }[] = [];
+  for (const f of (await gh.listDir(repo, "posts")).filter((x) => x.endsWith(".md")).sort()) {
+    const slug = f.replace(/\.md$/, "");
+    const raw = await gh.readFile(repo, `posts/${f}`);
+    const p = raw ? parsePostFile(raw) : null;
+    if (!p?.ok) continue;
+    if (typeof p.data.redirectTo === "string" && p.data.redirectTo) retired.push({ from: `/blog/${slug}/`, to: p.data.redirectTo });
+    else if (p.data.draft !== true) postSlugs.push(slug);
+  }
+  const ctx: SeoContext = { routes: ROUTES, postSlugs, topicSlugs: [...tags.keys()], retired };
+  const parsed = parseSeoFiles(files);
+  const { issues } = validateSeo(parsed.content, ctx);
+  return { files, content: parsed.content, ctx, issues: [...parsed.issues, ...issues] };
+}
+
+const issueId = (i: SeoIssue) => `${i.severity}|${i.target.collection}|${i.target.entry ?? ""}|${i.target.field ?? ""}|${i.message}`;
+
+/** Errors present after a change that weren't there before it. */
+export function newErrors(before: SeoIssue[], after: SeoIssue[]): SeoIssue[] {
+  const old = new Set(before.filter((i) => i.severity === "error").map(issueId));
+  return after.filter((i) => i.severity === "error" && !old.has(issueId(i)));
+}
+
+/** The content and every issue after a proposed file change (`text: null` deletes the file). */
+export function applyChange(loaded: LoadedSeo, path: string, text: string | null): { files: Record<string, string>; content: SeoContent; issues: SeoIssue[] } {
+  const files = { ...loaded.files };
+  if (text === null) delete files[path];
+  else files[path] = text;
+  const parsed = parseSeoFiles(files);
+  const { issues } = validateSeo(parsed.content, loaded.ctx);
+  return { files, content: parsed.content, issues: [...parsed.issues, ...issues] };
+}
+
+/** Errors a proposed file change would introduce. */
+export function checkChange(loaded: LoadedSeo, path: string, text: string | null): SeoIssue[] {
+  return newErrors(loaded.issues, applyChange(loaded, path, text).issues);
+}

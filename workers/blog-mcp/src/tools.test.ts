@@ -21,7 +21,10 @@ class FakeRepo implements Repo {
   }
   async commit(_r: string, files: FileChange[], message: string) {
     this.commits.push({ files, message });
-    for (const f of files) this.files.set(f.path, f.content);
+    for (const f of files) {
+      if (f.delete) this.files.delete(f.path);
+      else this.files.set(f.path, f.content);
+    }
     return { sha: `sha${this.commits.length}` };
   }
 }

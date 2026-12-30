@@ -89,6 +89,23 @@ describe("GitHub", () => {
     expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ sha: "newcommit", force: false });
   });
 
+  test("commit can delete files alongside writes", async () => {
+    const { gh, calls } = fake(commitRoutes(() => ok({ object: { sha: "newcommit" } })));
+    await gh.commit(REPO, [
+      { path: "seo/redirects/old.yml", delete: true },
+      { path: "seo/redirects/new.yml", content: "from: /a/\nto: /b/\n" },
+    ], "Move redirect");
+    const blobs = calls.filter((c) => c.path.endsWith("/git/blobs")).map((c) => c.body);
+    expect(blobs).toEqual([{ content: "from: /a/\nto: /b/\n", encoding: "utf-8" }]);
+    expect(calls.find((c) => c.path.endsWith("/git/trees"))!.body).toEqual({
+      base_tree: "basetree",
+      tree: [
+        { path: "seo/redirects/old.yml", mode: "100644", type: "blob", sha: null },
+        { path: "seo/redirects/new.yml", mode: "100644", type: "blob", sha: "blob1" },
+      ],
+    });
+  });
+
   test("commit retries once when main moved underneath it", async () => {
     const { gh, calls } = fake(commitRoutes((n) => (n === 1 ? new Response("not fast forward", { status: 422 }) : ok({}))));
     await gh.commit(REPO, [{ path: "posts/a.md", content: "x" }], "m");

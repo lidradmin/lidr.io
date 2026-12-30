@@ -12,6 +12,14 @@
     "resolveJsonModule": true,
     "esModuleInterop": true
   },
-  "include": ["src/**/*.ts", "../../lib/blog/**/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "../../lib/blog/**/*.ts",
+    "../../lib/seo/rules.ts",
+    "../../lib/seo/types.ts",
+    "../../lib/seo/parse.ts",
+    "../../lib/seo/validate.ts",
+    "../../lib/seo/routes.generated.ts"
+  ],
   "exclude": ["src/**/*.test.ts", "../../lib/blog/**/*.test.ts"]
 }
