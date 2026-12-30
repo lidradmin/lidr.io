@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 import { jsonLd, robotsRules, sameAsLinks, siteMetadataPatch } from "./site";
 import { EMPTY_SEO } from "./types";
 
-const BASE_SAME_AS = ["https://www.facebook.com/lidr.io", "https://www.linkedin.com/company/lidr-io", "https://www.tiktok.com/@lidr.io"];
+const BASE_SAME_AS = { facebook: "https://www.facebook.com/lidr.io", linkedin: "https://www.linkedin.com/company/lidr-io", tiktok: "https://www.tiktok.com/@lidr.io" };
+const BASE_LIST = Object.values(BASE_SAME_AS);
 
 describe("site-wide SEO", () => {
   test("robots: unchanged object when AI is allowed", () => {
@@ -13,9 +14,16 @@ describe("site-wide SEO", () => {
     expect(Array.isArray(rules)).toBe(true);
     expect(rules).toContainEqual(expect.objectContaining({ userAgent: expect.arrayContaining(["GPTBot", "ClaudeBot"]), disallow: "/" }));
   });
-  test("sameAs merges profiles without duplicates", () => {
-    expect(sameAsLinks(BASE_SAME_AS, EMPTY_SEO)).toEqual(BASE_SAME_AS);
-    expect(sameAsLinks(BASE_SAME_AS, { ...EMPTY_SEO, site: { profiles: { linkedin: "https://www.linkedin.com/company/lidr-io", x: "https://x.com/lidr" } } })).toEqual([...BASE_SAME_AS, "https://x.com/lidr"]);
+  test("sameAs: unchanged without profiles", () => {
+    expect(sameAsLinks(BASE_SAME_AS, EMPTY_SEO)).toEqual(BASE_LIST);
+  });
+  test("sameAs: an editor profile replaces the same network in place; new networks are appended", () => {
+    const out = sameAsLinks(BASE_SAME_AS, { ...EMPTY_SEO, site: { profiles: { linkedin: "https://www.linkedin.com/company/new", x: "https://x.com/lidr" } } });
+    expect(out).toEqual([BASE_LIST[0], "https://www.linkedin.com/company/new", BASE_LIST[2], "https://x.com/lidr"]);
+  });
+  test("sameAs: dedupes case-insensitively ignoring trailing slash", () => {
+    const out = sameAsLinks(BASE_SAME_AS, { ...EMPTY_SEO, site: { profiles: { x: "https://www.facebook.com/Lidr.io/" } } });
+    expect(out).toEqual(BASE_LIST);
   });
   test("metadata patch: verification codes and default share image", () => {
     expect(siteMetadataPatch(EMPTY_SEO)).toEqual({});

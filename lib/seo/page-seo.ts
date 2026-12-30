@@ -8,7 +8,9 @@ type OpenGraph = NonNullable<Metadata["openGraph"]>;
 /** Base metadata + valid overrides. With nothing to apply, returns `base` itself so output is byte-identical. */
 export function applyPageSeo(key: PageKey, base: Metadata, seo: SeoData): Metadata {
   const o = seo.pages[key] ?? {};
-  const imgPath = o.shareImage ?? seo.site.defaultShareImage;
+  // Order: page override, then the base's own image, then the site default.
+  const baseHasImage = !!base.openGraph && "images" in base.openGraph && !!base.openGraph.images;
+  const imgPath = o.shareImage ?? (baseHasImage ? undefined : seo.site.defaultShareImage);
   const imgAlt = o.shareImage ? o.shareImageAlt : seo.site.defaultShareImageAlt;
   const resolved = imgPath ? seo.images[imgPath] : undefined;
   const image = resolved ? { ...resolved, alt: imgAlt ?? "" } : undefined;
@@ -26,6 +28,14 @@ export function applyPageSeo(key: PageKey, base: Metadata, seo: SeoData): Metada
   }
   if (image) {
     og.images = [image];
+  }
+  if (base.twitter) {
+    const tw = { ...base.twitter } as Record<string, unknown>;
+    if (o.title) tw.title = og.title;
+    if (o.description) tw.description = og.description;
+    if (image) tw.images = [image.url];
+    m.twitter = tw as Metadata["twitter"];
+  } else if (image) {
     m.twitter = { card: "summary_large_image", images: [image.url] };
   }
   if (base.openGraph || o.title || o.description || image) m.openGraph = og;

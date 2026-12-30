@@ -6,6 +6,7 @@ import { applyPageSeo } from "./page-seo";
 import type { PageKey } from "./rules";
 import type { SeoData } from "./types";
 
+// Cached for the life of the process: after content changes, restart `next dev` (re-runs predev).
 let cache: SeoData | null = null;
 
 /** Reads the output of `npm run blog:prepare`. Fails loudly if prepare didn't run. */

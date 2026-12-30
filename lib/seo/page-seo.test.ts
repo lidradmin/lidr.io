@@ -51,4 +51,19 @@ describe("applyPageSeo", () => {
     expect(m.openGraph?.images).toEqual([{ ...IMG, alt: "X" }]);
     expect(SITE_OPEN_GRAPH).toEqual(before);
   });
+  test("a base with twitter keeps its fields but follows the title/description override", () => {
+    const tw: Metadata = { ...base, twitter: { card: "summary_large_image", title: "Pricing - Lidr.io", description: "Old description", images: ["https://lidr.io/own.png"] } };
+    const m = applyPageSeo("pricing", tw, seo({ pages: { pricing: { title: "Plans", description: "New description" } } }));
+    expect(m.twitter).toEqual({ card: "summary_large_image", title: "Plans - Lidr.io", description: "New description", images: ["https://lidr.io/own.png"] });
+    const img = applyPageSeo("pricing", tw, seo({ pages: { pricing: { shareImage: "/p.jpg", shareImageAlt: "T" } }, images: { "/p.jpg": IMG } }));
+    expect(img.twitter).toEqual({ card: "summary_large_image", title: "Pricing - Lidr.io", description: "Old description", images: [IMG.url] });
+  });
+  test("the site default image never replaces a base's own image; a page override still does", () => {
+    const own = { url: "https://lidr.io/own.png", width: 1200, height: 630, alt: "Own" };
+    const b: Metadata = { ...base, openGraph: { ...base.openGraph, images: [own] } };
+    const s = { site: { defaultShareImage: "/d.jpg", defaultShareImageAlt: "App" }, images: { "/d.jpg": IMG, "/p.jpg": IMG } };
+    expect(applyPageSeo("pricing", b, seo(s))).toBe(b);
+    expect(applyPageSeo("pricing", b, seo({ ...s, pages: { pricing: { title: "Plans" } } })).openGraph?.images).toEqual([own]);
+    expect(applyPageSeo("pricing", b, seo({ ...s, pages: { pricing: { shareImage: "/p.jpg", shareImageAlt: "P" } } })).openGraph?.images).toEqual([{ ...IMG, alt: "P" }]);
+  });
 });

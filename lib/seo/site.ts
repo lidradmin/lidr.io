@@ -8,10 +8,17 @@ export function robotsRules(seo: SeoData): MetadataRoute.Robots["rules"] {
   return [base, { userAgent: [...AI_BOTS], disallow: "/" }];
 }
 
-export function sameAsLinks(base: string[], seo: SeoData): string[] {
-  const out = [...base];
-  for (const url of Object.values(seo.site.profiles ?? {})) if (url && !out.includes(url)) out.push(url);
-  return out;
+/** Editor profiles replace the hard-coded link for the same network (by key); other networks are appended. */
+export function sameAsLinks(base: Record<string, string>, seo: SeoData): string[] {
+  const merged = { ...base };
+  for (const [net, url] of Object.entries(seo.site.profiles ?? {})) if (url) merged[net] = url;
+  const seen = new Set<string>();
+  return Object.values(merged).filter((url) => {
+    const k = url.replace(/\/+$/, "").toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 export function siteMetadataPatch(seo: SeoData): { verification?: Metadata["verification"]; openGraphImages?: { url: string; width: number; height: number; alt: string }[] } {

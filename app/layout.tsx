@@ -96,11 +96,11 @@ export default function RootLayout({
                   url: "https://lidr.io",
                   logo: LOGO_URL,
                   sameAs: sameAsLinks(
-                    [
-                      "https://www.facebook.com/lidr.io",
-                      "https://www.linkedin.com/company/lidr-io",
-                      "https://www.tiktok.com/@lidr.io",
-                    ],
+                    {
+                      facebook: "https://www.facebook.com/lidr.io",
+                      linkedin: "https://www.linkedin.com/company/lidr-io",
+                      tiktok: "https://www.tiktok.com/@lidr.io",
+                    },
                     seo,
                   ),
                 },
