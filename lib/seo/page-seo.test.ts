@@ -1,6 +1,7 @@
 // lib/seo/page-seo.test.ts
 import type { Metadata } from "next";
 import { describe, expect, test } from "vitest";
+import { SITE_OPEN_GRAPH } from "./defaults";
 import { applyPageSeo } from "./page-seo";
 import { EMPTY_SEO, type SeoData } from "./types";
 
@@ -38,8 +39,16 @@ describe("applyPageSeo", () => {
   test("noindex", () => {
     expect(applyPageSeo("terms", base, seo({ pages: { terms: { noindex: true } } })).robots).toEqual({ index: false, follow: true });
   });
-  test("a page with no openGraph gets the site-wide share defaults", () => {
+  test("a page with no openGraph keeps the layout's share defaults (images, siteName, locale) and adds only its title", () => {
     const m = applyPageSeo("download", {}, seo({ pages: { download: { title: "Download Lidr.io" } } }));
-    expect(m.openGraph).toMatchObject({ siteName: "Lidr.io", locale: "en_US", type: "website", title: "Download Lidr.io - Lidr.io" });
+    expect(m.openGraph).toEqual({ ...SITE_OPEN_GRAPH, title: "Download Lidr.io - Lidr.io" });
+    expect(m.openGraph).toHaveProperty("images");
+    expect(m.openGraph).not.toHaveProperty("type");
+  });
+  test("the fallback is a copy: overriding the image doesn't change the shared constant", () => {
+    const before = structuredClone(SITE_OPEN_GRAPH);
+    const m = applyPageSeo("download", {}, seo({ pages: { download: { shareImage: "/p.jpg", shareImageAlt: "X" } }, images: { "/p.jpg": IMG } }));
+    expect(m.openGraph?.images).toEqual([{ ...IMG, alt: "X" }]);
+    expect(SITE_OPEN_GRAPH).toEqual(before);
   });
 });

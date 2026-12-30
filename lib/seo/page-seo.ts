@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE_OPEN_GRAPH } from "./defaults";
 import { SHARE_TITLE_SUFFIX, type PageKey } from "./rules";
 import type { SeoData } from "./types";
 
@@ -14,7 +15,7 @@ export function applyPageSeo(key: PageKey, base: Metadata, seo: SeoData): Metada
   if (!o.title && !o.description && !image && !o.noindex) return base;
 
   const m: Metadata = { ...base };
-  const og = { ...(base.openGraph ?? { siteName: "Lidr.io", locale: "en_US", type: "website" }) } as OpenGraph & Record<string, unknown>;
+  const og = { ...(base.openGraph ?? structuredClone(SITE_OPEN_GRAPH)) } as OpenGraph & Record<string, unknown>;
   if (o.title) {
     m.title = o.title;
     og.title = key === "home" ? o.title : `${o.title}${SHARE_TITLE_SUFFIX}`;

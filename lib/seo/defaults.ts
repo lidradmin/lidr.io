@@ -1,6 +1,20 @@
 import type { Metadata } from "next";
 import type { PageKey } from "./rules";
 
+/** The site-wide share defaults (app/layout.tsx). A page without its own openGraph inherits these. */
+export const SITE_OPEN_GRAPH = {
+  siteName: "Lidr.io",
+  locale: "en_US",
+  images: [
+    {
+      url: "https://lidr.io/images/Group-198.webp",
+      width: 2962,
+      height: 4320,
+      alt: "Lidr.io app screenshot",
+    },
+  ],
+} satisfies NonNullable<Metadata["openGraph"]>;
+
 /**
  * Each static page's metadata as it was before SEO overrides existed (copied
  * verbatim from app/<page>/page.tsx). Editors override fields from the admin

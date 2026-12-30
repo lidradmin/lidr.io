@@ -7,6 +7,7 @@ import { Footer } from "../components/Footer/Footer";
 import { GoogleAnalytics } from "../components/Analytics/GoogleAnalytics";
 import { CookieConsent } from "../components/CookieConsent/CookieConsent";
 import { LOGO_URL } from "../lib/blog/jsonld";
+import { SITE_OPEN_GRAPH } from "../lib/seo/defaults";
 
 // Heading face. Live site loads Amenti 500 + 700 (see app/fonts/SOURCES.md);
 // computed weights 300/400 also resolve to the 500 face, as on the live site.
@@ -53,18 +54,7 @@ export const metadata: Metadata = {
       },
     ],
   },
-  openGraph: {
-    siteName: "Lidr.io",
-    locale: "en_US",
-    images: [
-      {
-        url: "https://lidr.io/images/Group-198.webp",
-        width: 2962,
-        height: 4320,
-        alt: "Lidr.io app screenshot",
-      },
-    ],
-  },
+  openGraph: SITE_OPEN_GRAPH,
   twitter: {
     card: "summary_large_image",
   },
