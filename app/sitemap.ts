@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getPosts, getTags } from "../lib/blog/data";
+import { getSeoData } from "../lib/seo/data";
+import { PAGE_PATHS, type PageKey } from "../lib/seo/rules";
 
 export const dynamic = "force-static";
 
@@ -7,6 +9,8 @@ const BASE = "https://lidr.io";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date().toISOString();
+  const seo = getSeoData();
+  const hidden = new Set((Object.keys(seo.pages) as PageKey[]).filter((k) => seo.pages[k]?.noindex).map((k) => `${BASE}${PAGE_PATHS[k]}`));
 
   const posts = getPosts();
   const blog: MetadataRoute.Sitemap = posts.length
@@ -60,5 +64,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   ];
 
-  return core.concat(blog);
+  return core.filter((e) => !hidden.has(e.url)).concat(blog);
 }

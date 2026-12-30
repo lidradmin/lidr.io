@@ -8,6 +8,8 @@ import { GoogleAnalytics } from "../components/Analytics/GoogleAnalytics";
 import { CookieConsent } from "../components/CookieConsent/CookieConsent";
 import { LOGO_URL } from "../lib/blog/jsonld";
 import { SITE_OPEN_GRAPH } from "../lib/seo/defaults";
+import { getSeoData } from "../lib/seo/data";
+import { jsonLd, sameAsLinks, siteMetadataPatch } from "../lib/seo/site";
 
 // Heading face. Live site loads Amenti 500 + 700 (see app/fonts/SOURCES.md);
 // computed weights 300/400 also resolve to the 500 face, as on the live site.
@@ -34,7 +36,10 @@ const montserrat = localFont({
   display: "swap",
 });
 
-export const metadata: Metadata = {
+const seo = getSeoData();
+const patch = siteMetadataPatch(seo);
+
+const baseMetadata: Metadata = {
   title: {
     default: "Lidr.io — Construction Photo Documentation & Reporting",
     template: "%s | Lidr.io",
@@ -55,9 +60,16 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: SITE_OPEN_GRAPH,
+  // No twitter.images: Next fills twitter:image from openGraph.images (site default or a page's own).
   twitter: {
     card: "summary_large_image",
   },
+};
+
+export const metadata: Metadata = {
+  ...baseMetadata,
+  ...(patch.verification ? { verification: patch.verification } : {}),
+  ...(patch.openGraphImages ? { openGraph: { ...SITE_OPEN_GRAPH, images: patch.openGraphImages } } : {}),
 };
 
 export default function RootLayout({
@@ -75,7 +87,7 @@ export default function RootLayout({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
+            __html: jsonLd({
               "@context": "https://schema.org",
               "@graph": [
                 {
@@ -83,11 +95,14 @@ export default function RootLayout({
                   name: "Lidr.io",
                   url: "https://lidr.io",
                   logo: LOGO_URL,
-                  sameAs: [
-                    "https://www.facebook.com/lidr.io",
-                    "https://www.linkedin.com/company/lidr-io",
-                    "https://www.tiktok.com/@lidr.io",
-                  ],
+                  sameAs: sameAsLinks(
+                    [
+                      "https://www.facebook.com/lidr.io",
+                      "https://www.linkedin.com/company/lidr-io",
+                      "https://www.tiktok.com/@lidr.io",
+                    ],
+                    seo,
+                  ),
                 },
                 {
                   "@type": "WebSite",
