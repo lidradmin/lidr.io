@@ -1,5 +1,5 @@
 // lib/seo/report.ts
-import type { BlogData } from "../blog/types";
+import type { BlogData, Problem } from "../blog/types";
 import { defaultText } from "./defaults";
 import { PAGE_KEYS, PAGE_LABELS, PAGE_PATHS, SEO_RULES, charCount, displayedTitle } from "./rules";
 import type { SeoData, SeoIssue } from "./types";
@@ -31,7 +31,20 @@ export function fixLink(t: SeoIssue["target"]): string {
   return `${ADMIN}/${t.collection}/entries/${encodeURIComponent(t.entry)}`;
 }
 
-export function buildSeoReport(input: { seo: SeoData; issues: SeoIssue[]; notes?: ReportNote[]; blog: BlogData; now: string }): SeoReport {
+/** Post fields whose blog-build problems are SEO problems (shown in the report as well as the GitHub issue). */
+const POST_SEO_FIELDS = new Set(["author", "shareImage", "shareImageAlt", "noindex"]);
+/** tags.yml problems about a topic page's Google text. */
+const TOPIC_SEO_MESSAGE = /Google (title|description)/;
+
+export function buildSeoReport(input: {
+  seo: SeoData;
+  issues: SeoIssue[];
+  notes?: ReportNote[];
+  /** The blog build's problems (BlogReport.problems): post slug, or "_tags" etc. → problems. */
+  blogProblems?: Record<string, Problem[]>;
+  blog: BlogData;
+  now: string;
+}): SeoReport {
   const { seo, blog } = input;
   const notes = input.notes ?? [];
   const mustFix: ReportRow[] = [
@@ -42,10 +55,26 @@ export function buildSeoReport(input: { seo: SeoData; issues: SeoIssue[]; notes?
     ...notes.filter((n) => n.severity === "warning").map((n) => ({ message: n.message })),
     ...input.issues.filter((i) => i.severity === "warning").map((i) => ({ message: i.message, fix: fixLink(i.target) })),
   ];
+  const blogRow = (p: Problem, row: ReportRow) => (p.level === "hard" ? mustFix : shouldFix).push(row);
+  const blogProblems = input.blogProblems ?? {};
+  // Live posts only: a draft's problems aren't on the site (they're still in the GitHub issue).
+  for (const p of blog.posts) {
+    for (const problem of blogProblems[p.slug] ?? []) {
+      if (POST_SEO_FIELDS.has(problem.field)) blogRow(problem, { message: `/blog/${p.slug}/: ${problem.message}`, fix: `${ADMIN}/blog/entries/${p.slug}` });
+    }
+  }
+  for (const problem of blogProblems._tags ?? []) {
+    if (TOPIC_SEO_MESSAGE.test(problem.message)) blogRow(problem, { message: problem.message, fix: `${ADMIN}/settings/entries/tags` });
+  }
   const info: ReportRow[] = [];
   const hidden: ReportRow[] = [];
   const titles = new Map<string, string[]>();
   const noteTitle = (t: string, where: string) => titles.set(t.toLowerCase(), [...(titles.get(t.toLowerCase()) ?? []), where]);
+  const descriptions = new Map<string, string[]>();
+  const noteDescription = (d: string, where: string) => {
+    const k = d.trim().toLowerCase();
+    if (k) descriptions.set(k, [...(descriptions.get(k) ?? []), where]);
+  };
   const noShareImage: string[] = [];
 
   for (const key of PAGE_KEYS) {
@@ -65,6 +94,7 @@ export function buildSeoReport(input: { seo: SeoData; issues: SeoIssue[]; notes?
         noteTitle(shown, label);
       } else if (key !== "download") shouldFix.push({ message: `${label} has no Google title.`, fix });
       if (description) {
+        noteDescription(description, label);
         const n = charCount(description);
         if (n > SEO_RULES.description.max || n < SEO_RULES.description.min) shouldFix.push({ message: `${label}: the Google description is ${n} characters (aim for ${SEO_RULES.description.min}–${SEO_RULES.description.max}).`, fix });
       } else if (key !== "download") shouldFix.push({ message: `${label} has no Google description.`, fix });
@@ -78,8 +108,11 @@ export function buildSeoReport(input: { seo: SeoData; issues: SeoIssue[]; notes?
   }
   for (const p of blog.posts) {
     const fix = `${ADMIN}/blog/entries/${p.slug}`;
-    if (!p.noindex) noteTitle(displayedTitle(p.title, false), `/blog/${p.slug}/`);
-    if (!p.author && p.date >= SEO_RULES.authorExpectedFrom) shouldFix.push({ message: `/blog/${p.slug}/ has no author.`, fix });
+    if (!p.noindex) {
+      noteTitle(displayedTitle(p.title, false), `/blog/${p.slug}/`);
+      noteDescription(p.description, `/blog/${p.slug}/`);
+    }
+    // A missing or unknown author comes in through blogProblems (the blog build reports both).
     if (p.noindex) hidden.push({ message: `/blog/${p.slug}/ is hidden from Google.`, fix });
   }
   for (const t of blog.tags) {
@@ -88,6 +121,7 @@ export function buildSeoReport(input: { seo: SeoData; issues: SeoIssue[]; notes?
     else if (t.count === 1) info.push({ message: `Topic "${t.name}" has only one post. Consider hiding its page from Google until it has more.`, fix });
   }
   for (const where of titles.values()) if (where.length > 1) shouldFix.push({ message: `These have the same title in Google: ${where.join(", ")}. Give each its own title.` });
+  for (const where of descriptions.values()) if (where.length > 1) shouldFix.push({ message: `These have the same description in Google: ${where.join(", ")}. Give each its own description.` });
 
   return {
     generatedAt: input.now,

@@ -107,7 +107,7 @@ async function main() {
     const now = new Date().toISOString();
     let seoReport;
     try {
-      seoReport = buildSeoReport({ seo: seoResult.seo, issues: seoResult.issues, notes: seoResult.notes, blog: data, now });
+      seoReport = buildSeoReport({ seo: seoResult.seo, issues: seoResult.issues, notes: seoResult.notes, blogProblems: report.problems, blog: data, now });
     } catch (err) {
       console.error("seo: the SEO report couldn't be built:", err);
       seoReport = failedSeoReport(now, seoResult.seo.contentCommit);

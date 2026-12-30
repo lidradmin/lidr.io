@@ -42,7 +42,6 @@ describe("buildSeoReport", () => {
     const dup = r.shouldFix.find((x) => x.message.includes("same title"));
     expect(dup?.message).toContain("/blog/a/, /blog/c/");
     expect(dup?.message).not.toContain("/blog/b/"); // hidden posts are ignored
-    expect(r.shouldFix.some((x) => x.message.includes("no author"))).toBe(true);
     expect(r.hidden.map((x) => x.message)).toEqual(expect.arrayContaining([expect.stringContaining("Terms of service"), expect.stringContaining("/blog/b/")]));
     expect(r.info.some((x) => x.message.includes("only one post"))).toBe(true);
   });
@@ -76,6 +75,58 @@ describe("buildSeoReport", () => {
     });
     expect(r.mustFix).toEqual([{ message: "seo/pages/pricing.yml couldn't be read" }]);
     expect(r.shouldFix[0]).toEqual({ message: "For developers: the page list is out of date" });
+  });
+
+  test("post and topic problems from the blog build: author, share image and hide switch, and topic Google text", () => {
+    const blogProblems = {
+      a: [
+        { level: "soft" as const, field: "author", message: "Pick an author so readers and Google can see who wrote this post." },
+        { level: "soft" as const, field: "cover", message: "Cover photo not found: x.jpg." },
+      ],
+      c: [
+        { level: "soft" as const, field: "author", message: 'The author "nobody" isn\'t in the author list, so no byline is shown.' },
+        { level: "soft" as const, field: "shareImage", message: "Share image not found: s.jpg. Upload it again in the editor." },
+        { level: "soft" as const, field: "shareImageAlt", message: "The share image has no description (alt text)." },
+        { level: "soft" as const, field: "noindex", message: "Hide switch problem." },
+      ],
+      draft: [{ level: "soft" as const, field: "author", message: "Pick an author so readers and Google can see who wrote this post." }],
+      _tags: [
+        { level: "soft" as const, field: "tags.yml", message: 'The Google title for the topic "T" is 90 characters as Google shows it.' },
+        { level: "soft" as const, field: "tags.yml", message: 'The Google description for the topic "T" is 20 characters.' },
+        { level: "soft" as const, field: "tags.yml", message: 'The tag "t" appears twice. The first one is used.' },
+      ],
+      _seo: [{ level: "soft" as const, field: "seo", message: "Already in issues" }],
+    };
+    const r = buildSeoReport({ seo: EMPTY_SEO, issues: [], blogProblems, blog: { ...EMPTY_BLOG, posts: [post("a", "A title"), post("c", "C title")] }, now });
+    const blogFix = (slug: string) => `/admin/#/collections/blog/entries/${slug}`;
+    expect(r.shouldFix).toContainEqual({ message: "/blog/a/: Pick an author so readers and Google can see who wrote this post.", fix: blogFix("a") });
+    expect(r.shouldFix).toContainEqual({ message: '/blog/c/: The author "nobody" isn\'t in the author list, so no byline is shown.', fix: blogFix("c") });
+    expect(r.shouldFix).toContainEqual({ message: "/blog/c/: Share image not found: s.jpg. Upload it again in the editor.", fix: blogFix("c") });
+    expect(r.shouldFix).toContainEqual({ message: "/blog/c/: The share image has no description (alt text).", fix: blogFix("c") });
+    expect(r.shouldFix).toContainEqual({ message: "/blog/c/: Hide switch problem.", fix: blogFix("c") });
+    expect(r.shouldFix.some((x) => x.message.includes("Cover photo"))).toBe(false); // not an SEO field
+    expect(r.shouldFix.some((x) => x.message.includes("/blog/draft/"))).toBe(false); // not a live post
+    expect(r.shouldFix.some((x) => x.message.includes("Already in issues"))).toBe(false); // _seo comes in as issues
+    const tagsFix = "/admin/#/collections/settings/entries/tags";
+    expect(r.shouldFix).toContainEqual({ message: 'The Google title for the topic "T" is 90 characters as Google shows it.', fix: tagsFix });
+    expect(r.shouldFix).toContainEqual({ message: 'The Google description for the topic "T" is 20 characters.', fix: tagsFix });
+    expect(r.shouldFix.some((x) => x.message.includes("appears twice"))).toBe(false);
+    expect(r.mustFix).toEqual([]);
+  });
+
+  test("duplicate descriptions compare visible pages and posts", () => {
+    const desc = "A shared description that is long enough to count as a normal Google description.";
+    const pages = { pricing: { description: desc }, terms: { description: desc, noindex: true } };
+    const r = buildSeoReport({
+      seo: { ...EMPTY_SEO, pages },
+      issues: [],
+      blog: { ...EMPTY_BLOG, posts: [post("p", "P title", { description: desc }), post("h", "H title", { description: desc, noindex: true }), post("q", "Q title")] },
+      now,
+    });
+    const dup = r.shouldFix.filter((x) => x.message.includes("same description") && x.message.includes("Pricing"));
+    expect(dup).toHaveLength(1);
+    expect(dup[0].message).toBe("These have the same description in Google: Pricing, /blog/p/. Give each its own description.");
+    expect(r.shouldFix.some((x) => x.message.includes("same description") && x.message.includes("/blog/q/"))).toBe(false);
   });
 
   test("site settings and redirects are summarised", () => {
