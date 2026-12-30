@@ -1,0 +1,32 @@
+// lib/seo/parse.test.ts
+import { describe, expect, test } from "vitest";
+import { parseSeoFiles } from "./parse";
+
+describe("parseSeoFiles", () => {
+  test("reads pages, redirects, site and authors", () => {
+    const { content, issues } = parseSeoFiles({
+      "seo/pages/pricing.yml": "title: Pricing for site teams\ndescription: Plans for every team.\nnoindex: false\n",
+      "seo/redirects/old-features.yml": "from: /old-features/\nto: /features/\nnote: renamed\n",
+      "seo/site.yml": "aiCrawlers: block\nprofiles:\n  linkedin: https://www.linkedin.com/company/lidr-io\nverification:\n  google: abc\n",
+      "authors.yml": "authors:\n  - slug: eoin\n    name: Eoin Smith\n    role: Site manager\n",
+    });
+    expect(issues).toEqual([]);
+    expect(content.pages.pricing).toEqual({ title: "Pricing for site teams", description: "Plans for every team." });
+    expect(content.redirects).toEqual([{ id: "old-features", from: "/old-features/", to: "/features/", note: "renamed" }]);
+    expect(content.site).toEqual({ aiCrawlers: "block", profiles: { linkedin: "https://www.linkedin.com/company/lidr-io" }, verification: { google: "abc" } });
+    expect(content.authors).toEqual([{ slug: "eoin", name: "Eoin Smith", role: "Site manager" }]);
+  });
+
+  test("unreadable YAML is reported and skipped; unknown page files are warned", () => {
+    const { content, issues } = parseSeoFiles({ "seo/pages/home.yml": "title: [oops", "seo/pages/careers.yml": "title: X" });
+    expect(content.pages).toEqual({});
+    expect(issues.map((i) => [i.severity, i.target.entry])).toEqual([
+      ["warning", "careers"],
+      ["error", "home"],
+    ]);
+  });
+
+  test("empty files are fine", () => {
+    expect(parseSeoFiles({ "seo/site.yml": "" }).issues).toEqual([]);
+  });
+});
