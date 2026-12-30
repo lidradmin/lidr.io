@@ -18,7 +18,7 @@
     "build:fixtures": "BLOG_CONTENT_DIR=tests/fixtures/blog npm run build",
     "capture": "node scripts/capture/capture.mjs",
     "test:visual": "npm run build:fixtures && playwright test tests/visual --project=chromium",
-    "test:a11y": "npm run build:fixtures && playwright test tests/a11y.spec.ts tests/functional.spec.ts tests/blog.spec.ts tests/seo.spec.ts tests/seo-report.spec.ts --project=chromium",
+    "test:a11y": "npm run build:fixtures && playwright test tests/a11y.spec.ts tests/functional.spec.ts tests/blog.spec.ts tests/seo.spec.ts tests/seo-report.spec.ts tests/guide.spec.ts --project=chromium",
     "test:admin": "npm run build:fixtures && playwright test tests/admin-preview.spec.ts --project=chromium",
     "test:lighthouse": "npm run build:fixtures && lhci autorun",
     "typecheck:blog-mcp": "tsc -p workers/blog-mcp"

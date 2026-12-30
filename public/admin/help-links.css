@@ -1,0 +1,12 @@
+/* Help panel added by /admin/help-links.js. Sits in the empty space under
+   Decap's collection list (bottom left). Colours match the SEO report. */
+.lidr-help { position: fixed; left: 18px; bottom: 18px; z-index: 50; width: 250px; background: #fff; border: 1px solid #dfdfe3; border-radius: 5px; box-shadow: 0 2px 6px rgba(68, 74, 87, 0.15); padding: 0.75rem 1rem; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 14px; line-height: 1.4; }
+.lidr-help[hidden] { display: none; }
+.lidr-help-title { margin: 0 0 0.35rem; font-size: 12px; font-weight: 700; color: #5b6470; text-transform: uppercase; letter-spacing: 0.04em; }
+.lidr-help ul { list-style: none; margin: 0; padding: 0; }
+.lidr-help li { margin: 0.2rem 0; }
+.lidr-help a { color: #192c27; font-weight: 600; text-decoration: underline; }
+.lidr-help a:hover { color: #3a69c7; }
+.lidr-help a:focus-visible { outline: 3px solid #192c27; outline-offset: 2px; }
+.lidr-help-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (max-width: 799px) { .lidr-help { display: none; } }

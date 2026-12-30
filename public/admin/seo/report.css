@@ -22,6 +22,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: "Monts
 .top-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 1rem; padding-bottom: 0.75rem; }
 .brand { margin: 0; font-family: "Amenti", serif; font-weight: 500; font-size: 1.25rem; color: var(--ink); }
 .top-link { color: var(--ink); font-weight: 600; font-size: 0.9375rem; }
+.top-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem 1.25rem; }
 
 main.wrap { padding-top: 2rem; padding-bottom: 3rem; }
 h1 { font-family: "Amenti", serif; font-weight: 500; color: var(--ink); font-size: 2.5rem; line-height: 1.1; margin: 0 0 0.5rem; }

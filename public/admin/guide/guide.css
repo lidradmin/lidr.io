@@ -1,0 +1,105 @@
+/* User guide (/admin/guide/). Same look as the SEO report (/admin/seo/report.css).
+   Fonts are the copies prepare.ts puts in /admin/fonts/. */
+@font-face { font-family: "Amenti"; src: url("/admin/fonts/Amenti-Medium.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Montserrat"; src: url("/admin/fonts/Montserrat-Variable-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+  --ink: #192c27;
+  --text: #2a2a2a;
+  --muted: #5b6470;
+  --line: #e4e4df;
+  --bg: #f6f6f3;
+  --brand: #f2e32b;
+  --live: #1e7d32;
+  --building: #8a5a00;
+  --stuck: #b3261e;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 1rem; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Montserrat", -apple-system, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 60rem; margin: 0 auto; padding: 0 1rem; }
+
+.skip { position: absolute; left: 1rem; top: -3rem; z-index: 10; background: var(--ink); color: #fff; padding: 0.5rem 1rem; border-radius: 6px; font-weight: 600; }
+.skip:focus { top: 0.75rem; }
+
+.top { background: #fff; border-bottom: 1px solid var(--line); box-shadow: inset 0 4px 0 var(--brand); }
+.top-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem; padding-top: 1rem; padding-bottom: 0.75rem; }
+.brand { margin: 0; font-family: "Amenti", serif; font-weight: 500; font-size: 1.25rem; color: var(--ink); }
+.top-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+.top-link { color: var(--ink); font-weight: 600; font-size: 0.9375rem; }
+
+main.wrap { padding-top: 2rem; padding-bottom: 2rem; }
+h1 { font-family: "Amenti", serif; font-weight: 500; color: var(--ink); font-size: 2.5rem; line-height: 1.1; margin: 0 0 0.5rem; }
+.lede { color: var(--muted); margin: 0 0 1.5rem; max-width: 44rem; }
+
+a { color: var(--ink); }
+a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.5rem; margin: 0 0 1rem; }
+.card h2 { font-family: "Amenti", serif; font-weight: 500; color: var(--ink); font-size: 1.75rem; line-height: 1.25; margin: 0 0 0.75rem; }
+.card h3 { font-size: 1.125rem; font-weight: 700; color: var(--ink); line-height: 1.35; margin: 1.75rem 0 0.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.card h2 + h3 { margin-top: 0.5rem; padding-top: 0; border-top: 0; }
+.card h4 { font-size: 1rem; font-weight: 700; color: var(--ink); margin: 1.25rem 0 0.25rem; }
+.card p, .card ul, .card ol { margin: 0 0 0.75rem; max-width: 44rem; }
+.card ul, .card ol { padding-left: 1.5rem; }
+.card li { margin: 0 0 0.35rem; }
+.card li > ul { margin: 0.35rem 0 0; }
+.card [id] { scroll-margin-top: 1rem; }
+
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.875em; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0.1em 0.4em; overflow-wrap: anywhere; }
+
+/* Contents */
+.toc ol { margin: 0; padding-left: 1.5rem; }
+.toc > ol > li { font-weight: 600; margin: 0 0 0.5rem; }
+.toc ol ol { font-weight: 500; margin: 0.25rem 0 0.5rem; list-style: lower-alpha; }
+.toc ol ol li { margin: 0 0 0.15rem; }
+
+/* Term / meaning lists */
+.defs { margin: 0 0 0.75rem; }
+.defs div { display: grid; grid-template-columns: 13rem 1fr; gap: 0.25rem 1.25rem; padding: 0.65rem 0; border-top: 1px solid var(--line); }
+.defs div:first-child { border-top: 0; }
+.defs dt { font-weight: 700; color: var(--ink); }
+.defs dd { margin: 0; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin: 0 0 1rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+caption { text-align: left; font-weight: 700; color: var(--ink); padding: 0 0 0.5rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.6rem 0.75rem 0.6rem 0; border-top: 1px solid var(--line); }
+thead th { border-top: 0; color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
+tbody th { font-weight: 700; color: var(--ink); width: 30%; }
+
+/* Things to type into Claude */
+.example { position: relative; background: var(--bg); border: 1px solid var(--line); border-left: 4px solid var(--brand); border-radius: 8px; padding: 0.6rem 0.9rem; font-style: italic; color: var(--ink); }
+.note { background: #fffbe0; border: 1px solid #ece08a; border-radius: 8px; padding: 0.6rem 0.9rem; }
+
+/* Live status labels, coloured as on the SEO report */
+.state { display: inline-block; font-weight: 700; padding-left: 1rem; position: relative; }
+.state::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--muted); }
+.state-live { color: var(--live); }
+.state-live::before { background: var(--live); }
+.state-building { color: var(--building); }
+.state-building::before { background: var(--building); }
+.state-stuck { color: var(--stuck); }
+.state-stuck::before { background: var(--stuck); }
+
+.back { margin: 1rem 0 0; font-size: 0.875rem; }
+
+.foot { border-top: 1px solid var(--line); background: #fff; }
+.foot p { margin: 0; padding: 1rem 0; font-size: 0.9375rem; }
+
+@media (max-width: 600px) {
+  h1 { font-size: 2rem; }
+  .card { padding: 1rem; }
+  .card h2 { font-size: 1.4rem; }
+  .defs div { grid-template-columns: 1fr; }
+  /* Stack table rows so nothing scrolls sideways on a phone. */
+  table, thead, tbody, tr, th, td, caption { display: block; width: auto; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  tr { border-top: 1px solid var(--line); padding: 0.6rem 0; }
+  tbody th, td { border-top: 0; padding: 0.1rem 0; width: auto; }
+}
+@media (max-width: 600px) {
+  td[data-label]::before { content: attr(data-label) ": "; font-weight: 700; color: var(--ink); }
+}

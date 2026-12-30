@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Lidr.io user guide</title>
+    <link rel="icon" href="/favicon-32x32.png" />
+    <link rel="stylesheet" href="/admin/guide/guide.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the guide</a>
+    <header class="top">
+      <div class="wrap top-row">
+        <p class="brand">Lidr.io</p>
+        <nav class="top-links" aria-label="Admin pages">
+          <a class="top-link" href="/admin/seo/">SEO report</a>
+          <a class="top-link" href="/admin/">Open the admin portal</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap" id="main">
+      <h1>User guide</h1>
+      <p class="lede">How to write blog posts, use Claude, and manage how lidr.io looks in Google. No technical knowledge needed.</p>
+
+      <nav class="card toc" id="contents" aria-labelledby="contents-h">
+        <h2 id="contents-h">Contents</h2>
+        <ol>
+          <li><a href="#getting-started">Getting started</a></li>
+          <li>
+            <a href="#posts">Blog posts in the admin portal</a>
+            <ol>
+              <li><a href="#write-post">Write a new post</a></li>
+              <li><a href="#photos">Add photos</a></li>
+              <li><a href="#publish">Publish a post</a></li>
+              <li><a href="#edit-post">Change a live post</a></li>
+              <li><a href="#hide-post">Take a post down</a></li>
+              <li><a href="#post-problems">If something is wrong with a post</a></li>
+            </ol>
+          </li>
+          <li>
+            <a href="#claude">Using Claude (the Lidr Blog connector)</a>
+            <ol>
+              <li><a href="#claude-setup">Set up the connector</a></li>
+              <li><a href="#claude-examples">Things you can ask</a></li>
+              <li><a href="#claude-limits">What Claude can’t do</a></li>
+            </ol>
+          </li>
+          <li>
+            <a href="#seo">SEO in the admin portal</a>
+            <ol>
+              <li><a href="#seo-pages">Google title and description for a page</a></li>
+              <li><a href="#share-images">Share images</a></li>
+              <li><a href="#hide-google">Hide a page from Google</a></li>
+              <li><a href="#redirects">Redirects</a></li>
+              <li><a href="#site-settings">Site settings</a></li>
+              <li><a href="#topics-authors">Topics and authors</a></li>
+            </ol>
+          </li>
+          <li><a href="#report">The SEO report</a></li>
+          <li><a href="#help">Troubleshooting and questions</a></li>
+        </ol>
+      </nav>
+
+      <!-- 1 -->
+      <section class="card" id="getting-started" aria-labelledby="getting-started-h">
+        <h2 id="getting-started-h">1. Getting started</h2>
+
+        <h3>Get access</h3>
+        <ol>
+          <li>Create a free GitHub account at <a href="https://github.com/signup">github.com/signup</a>. GitHub is where posts and settings are stored. Turn on two-factor authentication when GitHub asks.</li>
+          <li>Send your GitHub username to the site owner.</li>
+          <li>Accept the email invite to <strong>lidr-blog</strong>. Check your spam folder if you can’t see it. Invites expire after 7 days. If yours has, ask the owner for a new one.</li>
+        </ol>
+
+        <h3>Log in</h3>
+        <ol>
+          <li>Go to <a href="/admin/">lidr.io/admin</a>.</li>
+          <li>Click <strong>Login with GitHub</strong>.</li>
+          <li>The first time, a pop-up asks you to authorise <strong>Lidr Blog Editor</strong>. Click <strong>Authorize</strong>.</li>
+        </ol>
+        <p>If nothing happens, allow pop-ups for lidr.io in your browser. You stay logged in for up to 8 hours. After that, log in again.</p>
+
+        <h3>What’s where</h3>
+        <p>The menu on the left of the admin portal has these sections:</p>
+        <dl class="defs">
+          <div><dt>Blog posts</dt><dd>Write, change and hide posts.</dd></div>
+          <div><dt>Settings</dt><dd><strong>Topics</strong> (the topics a post can belong to) and <strong>Authors</strong> (the people named on posts).</dd></div>
+          <div><dt>SEO: Pages</dt><dd>How each main page (Home, Features, Pricing and so on) looks in Google and when shared.</dd></div>
+          <div><dt>SEO: Redirects</dt><dd>Send visitors from an old address to a new one.</dd></div>
+          <div><dt>SEO: Site settings</dt><dd>The default share image, company profile links, the AI assistants switch and search engine verification codes.</dd></div>
+        </dl>
+        <p>Every box in the admin portal has a short hint underneath. The hints tell you what to put there.</p>
+        <p class="back"><a href="#contents">Back to contents</a></p>
+      </section>
+
+      <!-- 2 -->
+      <section class="card" id="posts" aria-labelledby="posts-h">
+        <h2 id="posts-h">2. Blog posts in the admin portal</h2>
+
+        <h3 id="write-post">How to write a new post</h3>
+        <ol>
+          <li>Click <strong>Blog posts</strong>, then <strong>New Blog post</strong>.</li>
+          <li>Type the <strong>Title</strong> first. The post’s web address is made from it.</li>
+          <li>Fill in the other boxes (see the table below).</li>
+          <li>Check the preview on the right. It shows how the post will look, and how it will look in Google.</li>
+        </ol>
+
+        <div class="table-wrap">
+          <table>
+            <caption>The boxes on a blog post</caption>
+            <thead>
+              <tr><th scope="col">Box</th><th scope="col">What to put</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Title</th><td>The page heading and the blue link in Google. 10–70 characters. It can’t contain _ or ~.</td></tr>
+              <tr><th scope="row">Description for Google</th><td>One or two sentences shown under the title in Google. 50–160 characters.</td></tr>
+              <tr><th scope="row">Publish date</th><td>The date shown on the post, usually today. The post goes live when you publish, whatever the date.</td></tr>
+              <tr><th scope="row">Last updated</th><td>Leave empty for a new post. Set it to today when you make a real change to a live post.</td></tr>
+              <tr><th scope="row">Topics</th><td>Pick 1–3 topics from the list.</td></tr>
+              <tr><th scope="row">Cover photo</th><td>Optional. The picture at the top. See <a href="#photos">Add photos</a>.</td></tr>
+              <tr><th scope="row">Describe the cover photo</th><td>What the photo shows, for people using screen readers. Needed if you add a cover photo.</td></tr>
+              <tr><th scope="row">Author</th><td>Optional. Pick who wrote it. To add a person, go to <strong>Settings → Authors</strong>.</td></tr>
+              <tr><th scope="row">Share image</th><td>Optional. Replaces the automatic picture shown when the post is shared. See <a href="#share-images">Share images</a>.</td></tr>
+              <tr><th scope="row">Hide from Google</th><td>The post stays on the blog for people, but Google won’t list it. Usually leave this off.</td></tr>
+              <tr><th scope="row">Hide this post (draft)</th><td>Takes the post off lidr.io. See <a href="#hide-post">Take a post down</a>.</td></tr>
+              <tr><th scope="row">Retire this post and send visitors to</th><td>Only to retire a post. Leave empty otherwise.</td></tr>
+              <tr><th scope="row">Post</th><td>The main text. Use <strong>Heading 2</strong> or smaller for headings.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>Tips for a good post</h4>
+        <ul>
+          <li>Write for site managers, project managers, surveyors and subcontractors. Plain, practical British English.</li>
+          <li>Pick one search phrase. Use it in the title, the description and the first paragraph.</li>
+          <li>Aim for 700–1,400 words, with short paragraphs.</li>
+          <li>Link to <a href="/features/">Features</a> or <a href="/pricing/">Pricing</a>, and to a related post.</li>
+          <li>Never make up figures, quotes or customer names.</li>
+          <li>Need a new topic? Add it first in <strong>Settings → Topics</strong>, then come back to your post.</li>
+        </ul>
+        <p>From 1 January 2027, the SEO report asks for an author on every new post.</p>
+
+        <h3 id="photos">How to add photos</h3>
+        <ol>
+          <li>Type the title first. Photos are filed under the post’s address.</li>
+          <li>For the picture at the top, use <strong>Cover photo</strong>. For a picture inside the text, click the image button above the <strong>Post</strong> box.</li>
+          <li>Use JPEG, PNG or WebP, up to 15 MB each. On an iPhone, set Settings → Camera → Formats → <strong>Most Compatible</strong>.</li>
+          <li>Turn off location on your phone’s camera, or remove it before you upload. Otherwise the photo can show exactly where it was taken.</li>
+          <li>Always describe the photo: <strong>Describe the cover photo</strong> for the cover, or <strong>Alt Text</strong> for a photo in the text.</li>
+        </ol>
+
+        <h3 id="publish">How to publish a post</h3>
+        <ol>
+          <li>Click <strong>Publish</strong>, then <strong>Publish now</strong>.</li>
+          <li>Wait about 3 minutes. The post appears at lidr.io/blog/your-post/.</li>
+          <li>To check, open the <a href="/admin/seo/">SEO report</a> and look at <strong>Is my change live?</strong> (see <a href="#report">The SEO report</a>).</li>
+        </ol>
+        <p>Nobody reviews posts before they go live. Read your post carefully first.</p>
+        <p>If you get logged out part-way through, log in again and reopen the post. The editor offers to restore unsaved work, as long as you use the same browser on the same device.</p>
+
+        <h3 id="edit-post">How to change a live post</h3>
+        <ol>
+          <li>Open <strong>Blog posts</strong> and click the post.</li>
+          <li>Make your changes.</li>
+          <li>Set <strong>Last updated</strong> to today.</li>
+          <li>Click <strong>Publish</strong>, then <strong>Publish now</strong>.</li>
+        </ol>
+
+        <h3 id="hide-post">How to take a post down</h3>
+        <ol>
+          <li>Open the post.</li>
+          <li>Turn on <strong>Hide this post (draft)</strong>.</li>
+          <li>Click <strong>Publish</strong>, then <strong>Publish now</strong>.</li>
+        </ol>
+        <p>To send visitors somewhere else instead, fill in <strong>Retire this post and send visitors to</strong> with the part of the address after lidr.io, for example <code>/blog/another-post/</code>.</p>
+        <p class="note">Posts are never deleted. The admin portal doesn’t allow it, on purpose: deleted pages hurt the site in Google. Hide the post instead.</p>
+
+        <h3 id="post-problems">If something is wrong with a post</h3>
+        <ul>
+          <li><strong>The box turns red when you save.</strong> The admin portal checks each box (for example the title’s length) and won’t save until you fix it. Read the message under the box.</li>
+          <li><strong>A “Post needs attention” email from GitHub.</strong> This arrives after you publish if the site found a problem. It’s a GitHub Issue.
+            <ul>
+              <li>“<strong>Your latest change isn’t live yet</strong>” is a blocking problem. The old version (or nothing) is showing until you fix it.</li>
+              <li>“<strong>The post is live, but these are worth fixing</strong>” is a warning. The post is live but could be better.</li>
+            </ul>
+          </li>
+        </ul>
+        <p>To fix it, open the post in the admin portal, make the change and publish again. The Issue closes itself once the problem is fixed. You may also get a “Run failed: Blog check” email. That’s expected: follow the Issue.</p>
+        <p class="back"><a href="#contents">Back to contents</a></p>
+      </section>
+
+      <!-- 3 -->
+      <section class="card" id="claude" aria-labelledby="claude-h">
+        <h2 id="claude-h">3. Using Claude (the Lidr Blog connector)</h2>
+        <p>The <strong>Lidr Blog</strong> connector lets Claude write, check and publish posts for you, with your photos, as you. It can also change the SEO settings in this guide. You ask in plain English. You don’t need the admin portal.</p>
+
+        <h3 id="claude-setup">How to set up the connector</h3>
+        <p>You only do this once. You need a GitHub account that has been invited to lidr-blog (see <a href="#getting-started">Getting started</a>).</p>
+        <ol>
+          <li>In Claude (claude.ai), open <strong>Settings → Plugins</strong>, then click <strong>Add → Add custom connector</strong>. On some accounts it’s <strong>Settings → Customize → Connectors → Add</strong>. Claude sometimes renames these menus: look for “Connectors”.</li>
+          <li>Name: <code>Lidr Blog</code>. URL: <code>https://mcp.lidr.io/mcp</code>. Click <strong>Add</strong>.</li>
+          <li>A Lidr page opens. Click <strong>Continue with GitHub</strong>, then <strong>Authorize</strong> if GitHub asks. You’re sent back to Claude, and “Lidr Blog” appears in your list.</li>
+          <li>The first time you use it, Claude asks permission for each Lidr Blog tool. Choose <strong>Always allow</strong> if you’re happy for it to go ahead without asking each time.</li>
+        </ol>
+        <p>On a company Claude plan (Team or Enterprise), only an owner of that plan can add custom connectors. Ask them, or use a personal Claude account. The Free plan allows one custom connector.</p>
+
+        <h4>For photos</h4>
+        <p>Claude uploads photos with its code tool, which needs to reach mcp.lidr.io. In Claude:</p>
+        <ol>
+          <li>Open <strong>Settings → Capabilities</strong>.</li>
+          <li>Under <strong>Create and edit files</strong>, turn on <strong>Use the internet while making files</strong>.</li>
+          <li>Under <strong>Allowed websites</strong>, click <strong>Manage</strong>, type <code>mcp.lidr.io</code> and click <strong>Add</strong>.</li>
+          <li>Start a new chat.</li>
+        </ol>
+        <p>Without this, Claude publishes the post without the photo and tells you. Claude removes the location from your photos before uploading them.</p>
+
+        <h3 id="claude-examples">Things you can ask</h3>
+        <p>Start a new chat, attach any photos, and ask. Claude reads the current settings first and changes only what you asked.</p>
+
+        <h4>Write and publish a post</h4>
+        <p class="example">Write and publish a post about how to photograph a snagging walkthrough for site managers. Target search phrase: snagging photos. Use the attached photo as the cover.</p>
+        <p>Claude looks at the existing posts, writes the post, checks it against the site’s rules, uploads your photos and publishes. It gives you the link. The post is live in about 3 minutes. To read it first, add “show me the post before you publish”.</p>
+
+        <h4>Change a post</h4>
+        <p class="example">Update the snagging photos post: add a section on photographing fire stopping.</p>
+        <p>Claude republishes it with today’s “last updated” date.</p>
+
+        <h4>Take a post down</h4>
+        <p class="example">Hide the post about snagging photos.</p>
+        <p>It disappears from lidr.io. Nothing is deleted. Claude can bring it back later.</p>
+
+        <h4>Move a post to a new address</h4>
+        <p class="example">Move snagging-photos to snagging-photo-checklist.</p>
+        <p>The post gets its new address. The old address keeps working and sends readers and Google to the new one. Claude refuses if the new address is taken (or used to be), if the post is hidden, or if it has already moved.</p>
+
+        <h4>Check SEO</h4>
+        <p class="example">Run an SEO check on lidr.io.</p>
+        <p class="example">Show me lidr.io’s current SEO settings.</p>
+
+        <h4>Change how a page looks in Google</h4>
+        <p class="example">Set the pricing page’s Google description to “Simple monthly plans for site photo records. Start free, then pick the plan that fits your team.”</p>
+        <p class="example">Hide the “safety” topic page from Google.</p>
+
+        <h4>Add or remove a redirect</h4>
+        <p class="example">Redirect /old-page/ to /features/.</p>
+        <p class="example">Stop redirecting /old-page/.</p>
+
+        <h4>A post’s author or share image</h4>
+        <p class="example">Make Eoin the author of snagging-photos.</p>
+        <p class="example">Use the attached photo as the share image for snagging-photos.</p>
+        <p>This doesn’t touch the post’s text.</p>
+
+        <h4>The AI assistants switch and profile links</h4>
+        <p class="example">Block AI assistants in robots.txt.</p>
+        <p class="example">Set our LinkedIn company page to https://www.linkedin.com/company/…</p>
+
+        <h3 id="claude-limits">What Claude can’t do</h3>
+        <ul>
+          <li>Change search engine verification codes. Do that in the admin portal (<a href="#site-settings">Site settings</a>).</li>
+          <li>Change the default share image. Do that in the admin portal too.</li>
+          <li>Delete a post. Posts are only ever hidden.</li>
+        </ul>
+        <p>Every change Claude makes is checked first. Changes that break the rules are refused, with the reason. For example, Claude refuses a redirect loop or a redirect from a page that is still live. If an old address already redirects to another one, Claude points it straight at the final page and tells you.</p>
+        <p>Each change is saved separately, so the site owner can undo any one of them.</p>
+        <p class="back"><a href="#contents">Back to contents</a></p>
+      </section>
+
+      <!-- 4 -->
+      <section class="card" id="seo" aria-labelledby="seo-h">
+        <h2 id="seo-h">4. SEO in the admin portal</h2>
+        <p>SEO is how lidr.io looks in Google and when someone shares a link. Changes are live about 3 minutes after you click <strong>Publish</strong>, then <strong>Publish now</strong>.</p>
+        <p class="note">An empty box keeps the current text. You only need to fill in what you want to change.</p>
+
+        <h3 id="seo-pages">How to change a page’s Google title and description</h3>
+        <ol>
+          <li>Click <strong>SEO: Pages</strong>, then the page (for example <strong>Pricing</strong>).</li>
+          <li>Fill in <strong>Google title</strong> (the blue link in Google) or <strong>Google description</strong> (the grey text under it). The hint shows the current text.</li>
+          <li>Check the Google preview on the right.</li>
+          <li>Click <strong>Publish</strong>, then <strong>Publish now</strong>.</li>
+        </ol>
+        <ul>
+          <li><strong>Title length:</strong> Google shows “ | Lidr.io” after every title except Home’s, and that counts. Keep the title to 5–50 characters (Home: 15–60). The preview counts it for you.</li>
+          <li><strong>Description length:</strong> 50–160 characters.</li>
+          <li>To go back to the normal text, empty the box and publish.</li>
+        </ul>
+
+        <h3 id="share-images">How to set a share image</h3>
+        <p>The share image is the picture shown when a page is shared on LinkedIn, WhatsApp and so on.</p>
+        <ul>
+          <li><strong>For a main page:</strong> SEO: Pages → the page → <strong>Share image</strong>.</li>
+          <li><strong>For a blog post:</strong> Blog posts → the post → <strong>Share image</strong>.</li>
+          <li><strong>For every other page:</strong> SEO: Site settings → <strong>Default share image</strong>. It is used when a page has no share image of its own.</li>
+        </ul>
+        <p>Always fill in <strong>Describe the share image</strong> (up to 200 characters). Use JPEG, PNG or WebP, up to 15 MB.</p>
+
+        <h3 id="hide-google">How to hide a page from Google</h3>
+        <p>Turn on <strong>Hide from Google</strong> and publish. People with the link can still open the page.</p>
+        <ul>
+          <li><strong>Main pages:</strong> only Download, Privacy policy, GDPR policy, Terms of service, Fair use policy, Complaints policy and Delete account can be hidden. The other main pages don’t have the switch.</li>
+          <li><strong>Blog posts:</strong> any post. It stays on the blog for people.</li>
+          <li><strong>Topic pages:</strong> in Settings → Topics, <strong>Hide this topic page from Google</strong>. Useful while a topic has only one post.</li>
+        </ul>
+
+        <h3 id="redirects">How to add a redirect</h3>
+        <p>A redirect sends visitors (and Google) from an old address to a new one. Use it when a page has moved or gone.</p>
+        <ol>
+          <li>Click <strong>SEO: Redirects</strong>, then <strong>New Redirect</strong>.</li>
+          <li><strong>Old address:</strong> the address people used to visit, for example <code>/old-page/</code> or <code>https://lidr.io/old-page/</code>. Use lowercase.</li>
+          <li><strong>New address:</strong> where to send them, for example <code>/features/</code>.</li>
+          <li><strong>Note:</strong> optional. Why the redirect exists. Only editors see it.</li>
+          <li>Click <strong>Publish</strong>, then <strong>Publish now</strong>.</li>
+        </ol>
+        <p>To remove a redirect, open it and delete it. To move a blog post, use the post’s own <strong>Retire this post and send visitors to</strong> box instead, or ask Claude to move it.</p>
+
+        <h4>What the admin portal refuses</h4>
+        <p>When you save, the admin portal checks each box on its own: the address format, and that the old address isn’t a system address (<code>/admin/</code>, <code>/images/</code>, <code>/blog/tag/</code> or <code>/blog/page/</code>). It won’t save until these are right.</p>
+
+        <h4>What is saved but then ignored</h4>
+        <p>Some problems depend on other settings, so the admin portal saves them anyway:</p>
+        <ul>
+          <li>a redirect to a page that doesn’t exist</li>
+          <li>a redirect loop (A goes to B, and B goes back to A)</li>
+          <li>a redirect from a page that is still live</li>
+          <li>a clash with one of the site’s own redirects</li>
+        </ul>
+        <p>When the site is published, that one redirect is <strong>ignored</strong> and the rest of the site still goes live. If the redirect worked before, it stops working. Ignored settings are listed under <strong>Must fix</strong> in the <a href="/admin/seo/">SEO report</a>. Check it after adding a redirect.</p>
+
+        <h3 id="site-settings">Site settings</h3>
+        <p>Click <strong>SEO: Site settings</strong>, then <strong>Site settings</strong>.</p>
+        <dl class="defs">
+          <div><dt>Default share image</dt><dd>Used when a page has no share image of its own. Fill in <strong>Describe the default share image</strong> too. Only in the admin portal, not Claude.</dd></div>
+          <div><dt>Company profiles</dt><dd>Full https:// links to Lidr’s own LinkedIn, X (Twitter), Facebook and Instagram pages. Search engines use them to connect the site to the company.</dd></div>
+          <div><dt>Search engine verification</dt><dd>Paste the code (or the whole &lt;meta&gt; tag) from Google Search Console or Bing Webmaster Tools. Only use codes from Lidr’s own company account: anyone whose code is on the site can control its search settings. Only in the admin portal, not Claude.</dd></div>
+          <div><dt>Let AI assistants read the site</dt><dd><strong>Allow</strong> or <strong>Block</strong>. Block stops ChatGPT, Claude, Perplexity and similar AI bots that respect robots.txt from reading the site, even when a person asks an assistant to read one of our links. It doesn’t affect Google or Bing search, or Google’s AI Overviews.</dd></div>
+        </dl>
+
+        <h3 id="topics-authors">Topics and authors</h3>
+        <h4>Topics (Settings → Topics)</h4>
+        <ul>
+          <li><strong>Name</strong> and <strong>Web address part</strong> (lowercase words joined by hyphens, for example <code>site-photos</code>). Never change the web address part once posts use the topic.</li>
+          <li><strong>Intro text on the topic page</strong>.</li>
+          <li><strong>Google title</strong>: leave empty to use “&lt;Name&gt;: Blog | Lidr.io”.</li>
+          <li><strong>Google description</strong>: leave empty to use the intro text.</li>
+          <li><strong>Hide this topic page from Google</strong>.</li>
+        </ul>
+        <h4>Authors (Settings → Authors)</h4>
+        <ul>
+          <li><strong>Name</strong> (up to 80 characters) and <strong>Web address part</strong>, for example <code>eoin-smith</code>. Never change it once posts use this author.</li>
+          <li><strong>Role</strong> (up to 80 characters, for example “Site manager”) and <strong>Short bio</strong> (up to 300 characters).</li>
+          <li><strong>Photo</strong> and <strong>Describe the photo</strong>.</li>
+          <li><strong>LinkedIn</strong>: the full https:// link to their LinkedIn page.</li>
+        </ul>
+        <p>Click <strong>Publish</strong>, then <strong>Publish now</strong> to save Topics or Authors.</p>
+        <p class="back"><a href="#contents">Back to contents</a></p>
+      </section>
+
+      <!-- 5 -->
+      <section class="card" id="report" aria-labelledby="report-h">
+        <h2 id="report-h">5. The SEO report</h2>
+        <p>Open it at <a href="/admin/seo/">lidr.io/admin/seo</a>. It shows how lidr.io looks to Google and what to fix. It is made each time the site is published. You don’t need to log in.</p>
+
+        <h3>What each part means</h3>
+        <dl class="defs">
+          <div><dt>Is my change live?</dt><dd>Whether your latest change has reached lidr.io. See below.</dd></div>
+          <div><dt>Must fix</dt><dd>Settings that were ignored, so the site uses its default text or skips them. Fix these first.</dd></div>
+          <div><dt>Should fix</dt><dd>Things that work, but could be better in Google (for example a title that’s too long).</dd></div>
+          <div><dt>Hidden from Google</dt><dd>Pages, posts and topics you have hidden from Google. Check nothing is hidden by mistake.</dd></div>
+          <div><dt>Good to know</dt><dd>Tips, such as when no page has a share image.</dd></div>
+          <div><dt>Redirects</dt><dd>The redirects you have added. <strong>Test</strong> opens the old address in a new tab so you can check where it goes.</dd></div>
+          <div><dt>Site settings</dt><dd>Whether AI assistants are allowed, and whether the verification codes are set.</dd></div>
+        </dl>
+        <p>The <strong>Fix</strong>, <strong>Change</strong> and <strong>Open</strong> buttons take you straight to the right screen in the admin portal. Make the change there and publish.</p>
+
+        <h3 id="is-it-live">Is my change live?</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>What each message means and what to do</caption>
+            <thead>
+              <tr><th scope="col">Message</th><th scope="col">What it means</th><th scope="col">What to do</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><span class="state state-live">Live</span></th><td data-label="What it means">Your latest change is on lidr.io. Or recent changes didn’t affect the site.</td><td data-label="What to do">Nothing. If you still see the old version, refresh the page.</td></tr>
+              <tr><th scope="row"><span class="state state-building">Publishing</span></th><td data-label="What it means">Your change is on its way.</td><td data-label="What to do">Wait. The report checks again every minute.</td></tr>
+              <tr><th scope="row"><span class="state state-stuck">Not live yet</span></th><td data-label="What it means">Your change was saved more than 10 minutes ago but isn’t on lidr.io.</td><td data-label="What to do">Look for a “Post needs attention” email, then tell the site owner.</td></tr>
+              <tr><th scope="row"><span class="state">Couldn’t be checked</span></th><td data-label="What it means">The report couldn’t ask GitHub right now.</td><td data-label="What to do">Click <strong>Check again</strong> in a few minutes.</td></tr>
+              <tr><th scope="row"><span class="state">Unknown</span></th><td data-label="What it means">The live site doesn’t say which version it was built from.</td><td data-label="What to do">If your change isn’t showing after 10 minutes, tell the site owner.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="back"><a href="#contents">Back to contents</a></p>
+      </section>
+
+      <!-- 6 -->
+      <section class="card" id="help" aria-labelledby="help-h">
+        <h2 id="help-h">6. Troubleshooting and questions</h2>
+
+        <h3>My change isn’t showing</h3>
+        <p>Changes take about 3 minutes. Check <strong>Is my change live?</strong> in the <a href="/admin/seo/">SEO report</a>. When it says Live, refresh the page on lidr.io. Google itself can take days or weeks to show new titles and descriptions.</p>
+
+        <h3>The report says “Not live yet”</h3>
+        <p>Something stopped the site publishing your change. The previous version stays live. Check your email for a “Post needs attention” Issue from GitHub and fix what it says. If there isn’t one, tell the site owner.</p>
+
+        <h3>I can’t log in</h3>
+        <ul>
+          <li>Allow pop-ups for lidr.io in your browser, then try again.</li>
+          <li>Make sure you have accepted the lidr-blog invite on GitHub.</li>
+          <li>If the admin portal suddenly asks you to log in again, or saving fails, your 8-hour login has ended. Log in again.</li>
+          <li>In Claude, “You can’t publish to the blog yet” means you haven’t been invited to lidr-blog, or haven’t accepted the invite.</li>
+        </ul>
+
+        <h3>A redirect isn’t working</h3>
+        <p>Open the <a href="/admin/seo/">SEO report</a>. If the redirect is under <strong>Must fix</strong>, it was ignored. The message says why (for example, the new page doesn’t exist or the old page is still live). Click <strong>Fix</strong>, correct it and publish. If it’s listed under Redirects, click <strong>Test</strong> to try it.</p>
+
+        <h3>Claude didn’t add my photo</h3>
+        <p>Check the code execution internet setting in <a href="#claude-setup">Set up the connector</a>, then start a new chat.</p>
+
+        <h3>Claude asks me to reconnect</h3>
+        <p>In Claude, go to <strong>Settings → Customize → Connectors</strong>, open <strong>Lidr Blog</strong> and click <strong>Connect</strong>.</p>
+
+        <h3>I made a mistake</h3>
+        <p>Change it back in the admin portal and publish again. If you can’t, the site owner can undo any saved change.</p>
+
+        <h3>Who do I ask?</h3>
+        <p>Ask the site owner. They manage access, and they get a GitHub Issue whenever the site finds a problem.</p>
+        <p class="back"><a href="#contents">Back to contents</a></p>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap">
+        <p><a href="/admin/">Admin portal</a> · <a href="/admin/seo/">SEO report</a></p>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -90,6 +90,22 @@ test("sidebar lists the SEO collections", async ({ page }) => {
   await shot(page, "01-collections");
 });
 
+test("help panel links to the user guide and the SEO report, and hides while editing", async ({ page }) => {
+  await openEditor(page, "/collections/blog");
+  const help = page.getByRole("navigation", { name: "Help" });
+  await expect(page.getByText("Photo reports that hold up in a dispute")).toBeVisible();
+  await expect(help.getByRole("link", { name: /^User guide/ })).toHaveAttribute("href", "/admin/guide/");
+  await expect(help.getByRole("link", { name: /^SEO report/ })).toHaveAttribute("href", "/admin/seo/");
+  await expect(help).toBeVisible();
+  await shot(page, "14-admin-sidebar-links");
+  // It never covers the form.
+  await page.goto("/admin/#/collections/blog/entries/photo-reports-that-hold-up");
+  await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
+  await expect(help).toBeHidden();
+  await page.goto("/admin/#/collections/seo-pages");
+  await expect(help).toBeVisible();
+});
+
 test("SEO: Pages → Pricing shows the Google card, the count and title problems", async ({ page }) => {
   await openEditor(page, "/collections/seo-pages/entries/pricing");
   const p = preview(page);
