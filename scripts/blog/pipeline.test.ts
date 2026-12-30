@@ -607,3 +607,28 @@ describe("retired posts", () => {
     expect(r.data.retired).toEqual([]);
   });
 });
+
+describe("SEO and author photo folders", () => {
+  test("images/seo and images/authors are published under /images/blog/ without being treated as posts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "seo-img-"));
+    const pub = mkdtempSync(join(tmpdir(), "seo-img-pub-"));
+    mkdirSync(join(dir, "posts"));
+    copyFileSync(join(FIXTURES, "posts", "welcome-to-the-lidr-blog.md"), join(dir, "posts", "welcome-to-the-lidr-blog.md"));
+    copyFileSync(join(FIXTURES, "tags.yml"), join(dir, "tags.yml"));
+    const sharp = (await import("sharp")).default;
+    for (const folder of ["seo", "authors"]) {
+      mkdirSync(join(dir, "images", folder), { recursive: true });
+      await sharp({ create: { width: 1200, height: 630, channels: 3, background: "#456" } }).jpeg().toFile(join(dir, "images", folder, "photo.jpg"));
+    }
+    const r = await buildBlogData({ contentDir: dir, publicDir: pub });
+    expect(r.manifest["/images/blog/seo/photo.jpg"]).toMatchObject({ src: "/images/blog/seo/photo-1600.jpg", width: 1200, height: 630 });
+    expect(r.manifest["/images/blog/authors/photo.jpg"]).toMatchObject({ src: "/images/blog/authors/photo-1600.jpg" });
+    expect(existsSync(join(pub, "images/blog/seo/photo.jpg"))).toBe(true);
+    expect(existsSync(join(pub, "images/blog/authors/photo-1600.jpg"))).toBe(true);
+    expect(r.report.problems).not.toHaveProperty("seo");
+    expect(r.report.problems).not.toHaveProperty("authors");
+    expect(r.report.problems._images ?? []).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(pub, { recursive: true, force: true });
+  });
+});
