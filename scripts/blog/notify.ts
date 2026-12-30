@@ -89,13 +89,16 @@ export function renderBody(key: string, problems: Problem[], ctx: Ctx, who?: str
     lines.push(hard.length ? "**Also worth fixing:**" : "**The post is live, but these are worth fixing:**", ...bullets(soft), "");
   }
   if (seo.length) {
-    lines.push(
-      "**SEO settings**",
-      "Some SEO settings were ignored. The site is live and uses the default text for these:",
-      ...seo.slice(0, MAX_BULLETS).map((p) => `- ${safe(p.field)}: ${safe(p.message)}`),
-      ...(seo.length > MAX_BULLETS ? [`…and ${seo.length - MAX_BULLETS} more (see the Actions log)`] : []),
-      ""
-    );
+    // Older reports have no `seo` severity: treat those as ignored, as before.
+    const seoBullets = (ps: Problem[]) => [
+      ...ps.slice(0, MAX_BULLETS).map((p) => `- ${safe(p.field)}: ${safe(p.message)}`),
+      ...(ps.length > MAX_BULLETS ? [`…and ${ps.length - MAX_BULLETS} more (see the Actions log)`] : []),
+    ];
+    const ignored = seo.filter((p) => p.seo !== "warning");
+    const better = seo.filter((p) => p.seo === "warning");
+    lines.push("**SEO settings**");
+    if (ignored.length) lines.push("Some SEO settings were ignored. The site is live and uses the default text for these:", ...seoBullets(ignored), "");
+    if (better.length) lines.push("Some SEO settings could be better (they still work):", ...seoBullets(better), "");
   }
   if (key !== "_setup") lines.push(`Open it in the editor: ${ctx.adminUrl}#/collections/blog/entries/${encodeURIComponent(key)}`, "");
   const details = problems.filter((p) => p.detail);

@@ -149,6 +149,22 @@ describe("notify", () => {
     expect(body).not.toContain("photo folders");
   });
 
+  test("SEO errors (ignored) and warnings (still work) get different intros", () => {
+    const err = { level: "soft" as const, seo: "error" as const, field: "SEO → Redirects → loop-a → to", message: "Loop." };
+    const warn = { level: "soft" as const, seo: "warning" as const, field: "SEO → Redirects → chain → to", message: "Chain." };
+    const body = renderBody("_setup", [warn, err], ctx);
+    const ignored = "Some SEO settings were ignored. The site is live and uses the default text for these:";
+    const better = "Some SEO settings could be better (they still work):";
+    expect(body).toContain(`${ignored}\n- SEO → Redirects → loop-a → to: Loop.`);
+    expect(body).toContain(`${better}\n- SEO → Redirects → chain → to: Chain.`);
+    expect(body.indexOf(ignored)).toBeLessThan(body.indexOf(better));
+    const onlyWarn = renderBody("_setup", [warn], ctx);
+    expect(onlyWarn).toContain(better);
+    expect(onlyWarn).not.toContain("were ignored");
+    const onlyErr = renderBody("_setup", [err], ctx);
+    expect(onlyErr).not.toContain("could be better");
+  });
+
   test("setup issue with SEO and blog problems keeps the blog wording for the blog ones", () => {
     const seo = { level: "soft" as const, field: "SEO", message: "Crashed." };
     const tag = { level: "soft" as const, field: "tags", message: "Odd tag." };

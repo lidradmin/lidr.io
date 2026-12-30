@@ -94,6 +94,7 @@ export function buildSeoData(input: {
 export function seoProblems(issues: SeoIssue[]): Problem[] {
   return issues.map((i) => ({
     level: "soft",
+    seo: i.severity,
     field: [COLLECTION_LABEL[i.target.collection], i.target.entry, i.target.field].filter(Boolean).join(" → "),
     message: i.message,
   }));
@@ -114,6 +115,7 @@ const crashed = (err: unknown): SeoBuild => ({
   problems: [
     {
       level: "soft",
+      seo: "error",
       field: "SEO",
       message: CRASHED,
       detail: err instanceof Error ? err.message : String(err),
@@ -142,14 +144,14 @@ export function finishSeoForBuild(read: SeoRead, input: { contentDir: string | n
     const notes: ReportNote[] = [];
     for (const f of read.unreadable ?? []) {
       const message = `${f} couldn't be read, so it was ignored. The site uses the default text for it.`;
-      extra.push({ level: "soft", field: `SEO → ${f}`, message });
+      extra.push({ level: "soft", seo: "error", field: `SEO → ${f}`, message });
       notes.push({ severity: "error", message });
     }
     let routes: readonly string[] = ROUTES;
     if (input.appDir) {
       routes = listRoutes(input.appDir);
       if (routes.join("\n") !== [...ROUTES].sort().join("\n")) {
-        extra.push({ level: "soft", field: "SEO", message: "The site's page list is out of date. A developer needs to run `npm run seo:routes`." });
+        extra.push({ level: "soft", seo: "warning", field: "SEO", message: "The site's page list is out of date. A developer needs to run `npm run seo:routes`." });
         notes.push({ severity: "warning", message: "For developers: the site's page list is out of date, so new pages may be checked wrongly. Run `npm run seo:routes` and commit the result." });
       }
     }

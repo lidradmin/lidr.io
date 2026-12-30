@@ -5,6 +5,8 @@ export type Problem = {
   message: string;
   /** Raw technical detail (e.g. parser message), not shown to authors by default. */
   detail?: string;
+  /** SEO problems only (report key "_seo"): "error" = the setting was ignored, "warning" = it still works but could be better. */
+  seo?: "error" | "warning";
 };
 
 export type TagDef = { slug: string; name: string; description: string; seoTitle?: string; seoDescription?: string; noindex?: boolean };

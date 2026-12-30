@@ -36,9 +36,15 @@ describe("buildSeoData", () => {
     expect(issues[0]).toMatchObject({ severity: "warning", target: { entry: "about", field: "shareImage" } });
   });
 
-  test("seoProblems maps issues to soft report problems", () => {
-    expect(seoProblems([{ severity: "error", message: "M", target: { collection: "seo-pages", entry: "about", field: "title" } }])).toEqual([
-      { level: "soft", field: "SEO → Pages → about → title", message: "M" },
+  test("seoProblems maps issues to soft report problems, keeping error vs warning for the notifier", () => {
+    expect(
+      seoProblems([
+        { severity: "error", message: "M", target: { collection: "seo-pages", entry: "about", field: "title" } },
+        { severity: "warning", message: "W", target: { collection: "seo-redirects", entry: "r", field: "to" } },
+      ])
+    ).toEqual([
+      { level: "soft", seo: "error", field: "SEO → Pages → about → title", message: "M" },
+      { level: "soft", seo: "warning", field: "SEO → Redirects → r → to", message: "W" },
     ]);
   });
 });
@@ -113,7 +119,7 @@ describe("loading from a content checkout", () => {
     const out = finishSeoForBuild(readSeoForBuild(dir), { contentDir: dir, blog, manifest: {}, appDir: app });
     expect(out.seo.redirects).toEqual([{ from: "/old/", to: "/brand-new/" }]);
     expect(out.problems).toEqual([
-      { level: "soft", field: "SEO", message: "The site's page list is out of date. A developer needs to run `npm run seo:routes`." },
+      { level: "soft", seo: "warning", field: "SEO", message: "The site's page list is out of date. A developer needs to run `npm run seo:routes`." },
     ]);
     expect(out.notes).toEqual([{ severity: "warning", message: expect.stringContaining("For developers") }]);
   });
