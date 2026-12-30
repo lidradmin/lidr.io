@@ -38,6 +38,7 @@ describe("buildSeoReport", () => {
       now,
     });
     expect(r.shouldFix.some((x) => x.message.includes("Home"))).toBe(true); // Home's default title is over 60 characters
+    expect(r.shouldFix.some((x) => x.message.includes("Terms of service"))).toBe(false); // hidden: length doesn't matter
     const dup = r.shouldFix.find((x) => x.message.includes("same title"));
     expect(dup?.message).toContain("/blog/a/, /blog/c/");
     expect(dup?.message).not.toContain("/blog/b/"); // hidden posts are ignored

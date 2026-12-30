@@ -55,17 +55,20 @@ export function buildSeoReport(input: { seo: SeoData; issues: SeoIssue[]; notes?
     const description = o.description ?? d.description;
     const fix = `${ADMIN}/seo-pages/entries/${key}`;
     const label = PAGE_LABELS[key];
-    if (title) {
-      const shown = displayedTitle(title, key === "home");
-      const n = charCount(shown);
-      if (n > SEO_RULES.title.max || n < SEO_RULES.title.min) shouldFix.push({ message: `${label}: the Google title is ${n} characters as Google shows it (aim for ${SEO_RULES.title.min}–${SEO_RULES.title.max}).`, fix });
-      if (!o.noindex) noteTitle(shown, label);
-    } else if (key !== "download") shouldFix.push({ message: `${label} has no Google title.`, fix });
-    if (description) {
-      const n = charCount(description);
-      if (n > SEO_RULES.description.max || n < SEO_RULES.description.min) shouldFix.push({ message: `${label}: the Google description is ${n} characters (aim for ${SEO_RULES.description.min}–${SEO_RULES.description.max}).`, fix });
-    } else if (key !== "download") shouldFix.push({ message: `${label} has no Google description.`, fix });
+    // A hidden page isn't in Google, so its text length and title clashes don't matter.
     if (o.noindex) hidden.push({ message: `${label} (${PAGE_PATHS[key]}) is hidden from Google.`, fix });
+    else {
+      if (title) {
+        const shown = displayedTitle(title, key === "home");
+        const n = charCount(shown);
+        if (n > SEO_RULES.title.max || n < SEO_RULES.title.min) shouldFix.push({ message: `${label}: the Google title is ${n} characters as Google shows it (aim for ${SEO_RULES.title.min}–${SEO_RULES.title.max}).`, fix });
+        noteTitle(shown, label);
+      } else if (key !== "download") shouldFix.push({ message: `${label} has no Google title.`, fix });
+      if (description) {
+        const n = charCount(description);
+        if (n > SEO_RULES.description.max || n < SEO_RULES.description.min) shouldFix.push({ message: `${label}: the Google description is ${n} characters (aim for ${SEO_RULES.description.min}–${SEO_RULES.description.max}).`, fix });
+      } else if (key !== "download") shouldFix.push({ message: `${label} has no Google description.`, fix });
+    }
     if (!o.shareImage && !seo.site.defaultShareImage) noShareImage.push(label);
   }
   if (noShareImage.length) {
