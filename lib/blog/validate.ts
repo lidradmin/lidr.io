@@ -1,4 +1,5 @@
 import { parse as parseYaml } from "yaml";
+import { charCount, displayedTitle, SEO_RULES } from "../seo/rules";
 import { RULES } from "./rules";
 import type { PostMeta, Problem, TagDef } from "./types";
 
@@ -284,13 +285,27 @@ export function parseTags(yamlText: string): { tags: Map<string, TagDef>; proble
     return { tags, problems };
   }
   for (const entry of list) {
-    const e = entry as Partial<TagDef>;
+    const e = entry as Partial<TagDef> & Record<string, unknown>;
     if (typeof e?.slug === "string" && RULES.slugPattern.test(e.slug) && typeof e.name === "string" && e.name.trim()) {
       if (tags.has(e.slug)) {
         problems.push(soft("tags.yml", `The tag "${e.slug}" appears twice. The first one is used.`));
         continue;
       }
-      tags.set(e.slug, { slug: e.slug, name: e.name.trim(), description: typeof e.description === "string" ? e.description.trim() : "" });
+      const def: TagDef = { slug: e.slug, name: e.name.trim(), description: typeof e.description === "string" ? e.description.trim() : "" };
+      const st = typeof e.seoTitle === "string" ? e.seoTitle.trim() : "";
+      if (st) {
+        const n = charCount(displayedTitle(st, false));
+        if (n >= SEO_RULES.title.min && n <= SEO_RULES.title.max) def.seoTitle = st;
+        else problems.push(soft("tags.yml", `The Google title for the topic "${def.name}" is ${n} characters as Google shows it. It must be ${SEO_RULES.title.min}–${SEO_RULES.title.max}, so the default is used.`));
+      }
+      const sd = typeof e.seoDescription === "string" ? e.seoDescription.trim() : "";
+      if (sd) {
+        const n = charCount(sd);
+        if (n >= SEO_RULES.description.min && n <= SEO_RULES.description.max) def.seoDescription = sd;
+        else problems.push(soft("tags.yml", `The Google description for the topic "${def.name}" is ${n} characters. It must be ${SEO_RULES.description.min}–${SEO_RULES.description.max}, so the default is used.`));
+      }
+      if (e.noindex === true) def.noindex = true;
+      tags.set(e.slug, def);
     } else {
       problems.push(soft("tags.yml", `A tag is missing a name or has an invalid slug (${JSON.stringify(entry)}). It was skipped.`));
     }

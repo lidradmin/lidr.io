@@ -7,7 +7,7 @@ export type Problem = {
   detail?: string;
 };
 
-export type TagDef = { slug: string; name: string; description: string };
+export type TagDef = { slug: string; name: string; description: string; seoTitle?: string; seoDescription?: string; noindex?: boolean };
 
 /** Validated front-matter. */
 export type PostMeta = {

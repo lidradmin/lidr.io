@@ -23,7 +23,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
           changeFrequency: "monthly" as const,
           priority: 0.6,
         })),
-        ...getTags().map((t) => ({ url: `${BASE}/blog/tag/${t.slug}/`, changeFrequency: "weekly" as const, priority: 0.4 })),
+        ...getTags().filter((t) => !t.noindex).map((t) => ({ url: `${BASE}/blog/tag/${t.slug}/`, changeFrequency: "weekly" as const, priority: 0.4 })),
       ]
     : [];
 

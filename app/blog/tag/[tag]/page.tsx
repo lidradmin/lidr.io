@@ -17,13 +17,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = getTag(tag);
   if (!t) return {};
   const url = `https://lidr.io/blog/tag/${t.slug}/`;
-  const description = t.description || `Lidr blog posts about ${t.name.toLowerCase()}.`;
+  const description = t.seoDescription || t.description || `Lidr blog posts about ${t.name.toLowerCase()}.`;
   return {
-    title: `${t.name}: Blog`,
+    title: t.seoTitle ?? `${t.name}: Blog`,
     description,
     alternates: { canonical: url, types: { "application/rss+xml": RSS_URL } },
-    openGraph: blogOpenGraph({ title: t.name, description, url }),
-    twitter: blogTwitter(t.name, description),
+    openGraph: blogOpenGraph({ title: t.seoTitle ?? t.name, description, url }),
+    twitter: blogTwitter(t.seoTitle ?? t.name, description),
+    ...(t.noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }
 

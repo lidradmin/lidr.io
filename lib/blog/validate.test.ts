@@ -336,6 +336,12 @@ describe("parsePostFile", () => {
 });
 
 describe("parseTags", () => {
+  test("topics read SEO fields; out-of-range ones are dropped with a problem", () => {
+    const { tags, problems } = parseTags(`tags:\n  - slug: site-photos\n    name: Site photos\n    seoTitle: Site photo guides for construction teams\n    seoDescription: Practical guides to taking site photos that are clear, timestamped and easy to find.\n    noindex: true\n  - slug: safety\n    name: Safety\n    seoTitle: X\n`);
+    expect(tags.get("site-photos")).toMatchObject({ seoTitle: "Site photo guides for construction teams", noindex: true });
+    expect(tags.get("safety")?.seoTitle).toBeUndefined();
+    expect(problems).toHaveLength(1);
+  });
   test("duplicate slug: first wins, soft problem (I5)", () => {
     const r = parseTags("tags:\n  - slug: a-b\n    name: First\n  - slug: a-b\n    name: Second\n");
     expect(r.tags.get("a-b")?.name).toBe("First");
