@@ -58,8 +58,26 @@
   }
 
   // ---- The report (built with the site, so it describes what's live now).
-  getJson("/admin/seo/report.json").then(function (rep) {
-    if (rep.generatedAt) $("generated").textContent = "How lidr.io looks to Google, and what to fix. This report was made when the site was last published, " + ago(rep.generatedAt) + ".";
+  // During a Cloudflare rollout /build.json and report.json can come from different builds,
+  // so remember which content version the report describes and fetch it again until they agree.
+  var SYNC_MS = 15 * 1000;
+  var MAX_SYNCS = 4;
+  var syncs = 0;
+  var syncTimer = null;
+  var reportCommit; // undefined until loaded; null when the report doesn't say
+  var builtCommit; // from /build.json, set by check()
+  var generatedText = "";
+  var LIST_IDS = ["must", "should", "hidden", "info", "redirects", "site"];
+
+  function setGenerated(note) {
+    var text = generatedText || "How lidr.io looks to Google, and what to fix.";
+    $("generated").textContent = note ? text + " " + note : text;
+  }
+  function renderReport(rep) {
+    LIST_IDS.forEach(function (id) { $(id).textContent = ""; });
+    reportCommit = rep.contentCommit || null;
+    if (rep.generatedAt) generatedText = "How lidr.io looks to Google, and what to fix. This report was made when the site was last published, " + ago(rep.generatedAt) + ".";
+    setGenerated("");
     rows("must", rep.mustFix, "Nothing to fix.");
     rows("should", rep.shouldFix, "Nothing to improve.");
     rows("hidden", rep.hidden, "Nothing is hidden from Google.", "Change");
@@ -81,9 +99,31 @@
     setting("AI assistants", rep.aiCrawlers === "block" ? "Blocked" : "Allowed");
     setting("Google Search Console code", rep.verification.google ? "Set" : "Not set");
     setting("Bing code", rep.verification.bing ? "Set" : "Not set");
-  }).catch(function () {
+  }
+  var reportReady = getJson("/admin/seo/report.json").then(renderReport, function () {
     $("must").appendChild(el("li", { class: "error" }, "The report couldn't be loaded. Try again in a minute."));
   });
+
+  // Called by check() once /build.json is known. If the report is from another build, wait and
+  // fetch report.json (and /build.json) again, up to MAX_SYNCS times.
+  function syncReport() {
+    reportReady.then(function () {
+      if (syncTimer) return; // a re-fetch is already on its way
+      if (!builtCommit || !reportCommit || builtCommit === reportCommit) { syncs = 0; setGenerated(""); return; }
+      if (syncs >= MAX_SYNCS) { setGenerated("This report may be a few minutes behind. Reload the page in a minute."); return; }
+      setGenerated("The site has just been updated; refreshing this report…");
+      syncTimer = setTimeout(function () {
+        syncs++;
+        Promise.all([getJson("/admin/seo/report.json"), getJson("/build.json")]).then(function (both) {
+          syncTimer = null;
+          renderReport(both[0]);
+          // If the live build itself moved on, the status needs checking again too (check() calls back here).
+          if ((both[1].contentCommit || null) !== builtCommit) check();
+          else syncReport();
+        }, function () { syncTimer = null; syncReport(); });
+      }, SYNC_MS);
+    });
+  }
 
   // ---- Is the latest saved change live? Compare the content version the live site was
   // built from (/build.json) with the newest change in the content repo.
@@ -111,19 +151,34 @@
       return files.some(function (f) { return SITE_PATHS.test(String(f.filename)); });
     }, function () { return null; });
   }
+  // Curly quotes round the commit's first line, unless it already has quotes (Decap writes Update Redirect "x").
+  function quoted(message) {
+    var line = String(message).split("\n")[0];
+    return /["\u201c\u201d]/.test(line) ? line : "\u201c" + line + "\u201d";
+  }
+  // After a save, GitHub's unauthenticated API can return the previous commit for up to a minute,
+  // so a just-made change that shows as Live gets exactly one more look (reset by Check again).
+  var FRESH_MS = 3 * 60 * 1000;
+  var liveRechecked = false;
   function check() {
     clearTimeout(timer);
     show("checking", "Checking…");
     getJson("/build.json").then(function (built) {
+      builtCommit = built.contentCommit || null;
+      syncReport();
       if (!built.contentCommit) {
         show("unknown", "Live status unknown: the live site doesn't say which version of the content it was built from. If a change isn't showing after 10 minutes, tell a developer.");
         return;
       }
       return getJson("https://api.github.com/repos/" + REPO + "/commits/main").then(function (latest) {
         var date = latest.commit.committer.date;
-        var msg = "\u201c" + String(latest.commit.message).split("\n")[0] + "\u201d";
+        var msg = quoted(latest.commit.message);
         if (built.contentCommit === latest.sha) {
           show("live", "Live: the latest change, " + msg + " (saved " + ago(date) + "), is on lidr.io.");
+          if (!liveRechecked && Date.now() - new Date(date).getTime() < FRESH_MS && rechecks++ < MAX_RECHECKS) {
+            liveRechecked = true;
+            timer = setTimeout(check, RECHECK_MS);
+          }
           return;
         }
         // Newer commits exist. Only some files rebuild the site (lidr-blog's publish.yml paths);
@@ -144,6 +199,6 @@
       show("error", "Live status couldn't be checked right now." + (rateLimitText(err) || " Try again in a few minutes."));
     });
   }
-  $("recheck").addEventListener("click", function () { rechecks = 0; check(); });
+  $("recheck").addEventListener("click", function () { rechecks = 0; liveRechecked = false; check(); });
   check();
 })();

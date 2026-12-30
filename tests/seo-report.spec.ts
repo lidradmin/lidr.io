@@ -15,6 +15,9 @@ const CORS = { "access-control-allow-origin": "*", "access-control-expose-header
 
 type GitHubOpts = {
   sha?: string;
+  // Per commits/main call (the last one repeats): lets a later check see a newer commit.
+  shas?: string[];
+  message?: string;
   minutesAgo?: number;
   status?: number;
   headers?: Record<string, string>;
@@ -24,6 +27,7 @@ type GitHubOpts = {
 };
 async function mockGitHub(page: Page, opts: GitHubOpts = {}) {
   const urls: string[] = [];
+  let commitCalls = 0;
   await page.route("https://api.github.com/**", (route) => {
     const url = route.request().url();
     urls.push(url);
@@ -33,9 +37,11 @@ async function mockGitHub(page: Page, opts: GitHubOpts = {}) {
       return route.fulfill({ headers: CORS, json: { status: "ahead", files: (opts.files ?? ["posts/new-post.md"]).map((filename) => ({ filename })) } });
     }
     const date = new Date(Date.now() - (opts.minutesAgo ?? 3) * 60_000).toISOString();
-    return route.fulfill({ headers: CORS, json: { sha: opts.sha ?? SHA, commit: { message: "Update Pricing page\n\nlonger body", committer: { date } } } });
+    const n = commitCalls++;
+    const sha = opts.shas ? opts.shas[Math.min(n, opts.shas.length - 1)] : (opts.sha ?? SHA);
+    return route.fulfill({ headers: CORS, json: { sha, commit: { message: opts.message ?? "Update Pricing page\n\nlonger body", committer: { date } } } });
   });
-  return { calls: () => urls.length, urls: () => urls };
+  return { calls: () => urls.length, urls: () => urls, commitCalls: () => urls.filter((u) => u.endsWith("/commits/main")).length };
 }
 const mockBuild = (page: Page, contentCommit: string | null) =>
   page.route("**/build.json", (route) => route.fulfill({ json: { contentCommit, siteCommit: "x", builtAt: new Date().toISOString() } }));
@@ -129,4 +135,99 @@ test("rate-limited by GitHub → couldn't be checked, with a Check again button"
   await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
   // The rest of the report still loads.
   await expect(page.locator("#hidden")).toContainText("Terms of service");
+});
+
+test("a commit message that already has quotes isn't wrapped in curly quotes again", async ({ page }) => {
+  await mockBuild(page, SHA);
+  await mockGitHub(page, { sha: SHA, minutesAgo: 30, message: 'Update Redirect "seo-test-chain"' });
+  await page.goto("/admin/seo/");
+  const status = page.locator("#status");
+  await expect(status).toContainText('the latest change, Update Redirect "seo-test-chain" (saved');
+  await expect(status).not.toContainText("\u201c");
+});
+
+test("build.json and report.json from different builds → note, one re-fetch re-renders the lists without duplicates", async ({ page }) => {
+  await page.clock.install();
+  await mockBuild(page, SHA);
+  await mockGitHub(page, { sha: SHA, minutesAgo: 30 });
+  let reportCalls = 0;
+  await page.route("**/admin/seo/report.json", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    reportCalls++;
+    return route.fulfill({ response: res, json: { ...json, contentCommit: reportCalls === 1 ? "b".repeat(40) : SHA } });
+  });
+  await page.goto("/admin/seo/");
+  const generated = page.locator("#generated");
+  await expect(generated).toContainText("The site has just been updated; refreshing this report");
+  await expect(page.locator("#status")).toContainText("Live");
+  const counts = async () => ({
+    must: await page.locator("#must li").count(),
+    should: await page.locator("#should li").count(),
+    redirects: await page.locator("#redirects li").count(),
+    site: await page.locator("#site > div").count(),
+  });
+  const before = await counts();
+  expect(before.must).toBeGreaterThan(0);
+  await page.clock.fastForward(15_000);
+  await expect(generated).not.toContainText("refreshing");
+  await expect(generated).toContainText("This report was made when the site was last published");
+  expect(reportCalls).toBe(2);
+  expect(await counts()).toEqual(before);
+  const ids = await page.locator("[id^='row-']").evaluateAll((els) => els.map((e) => e.id));
+  expect(new Set(ids).size).toBe(ids.length);
+  const described = await page.locator("[aria-describedby]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-describedby")!));
+  for (const id of described) expect(await page.locator(`#${id}`).count()).toBe(1);
+  // No more re-fetches once they agree.
+  await page.clock.fastForward(5 * 60_000);
+  await page.waitForTimeout(300);
+  expect(reportCalls).toBe(2);
+});
+
+test("still from different builds after 4 re-fetches → says the report may be behind", async ({ page }) => {
+  await page.clock.install();
+  await mockBuild(page, SHA);
+  await mockGitHub(page, { sha: SHA, minutesAgo: 30 });
+  let reportCalls = 0;
+  await page.route("**/admin/seo/report.json", async (route) => {
+    const res = await route.fetch();
+    reportCalls++;
+    return route.fulfill({ response: res, json: { ...(await res.json()), contentCommit: "b".repeat(40) } });
+  });
+  await page.goto("/admin/seo/");
+  await expect(page.locator("#generated")).toContainText("refreshing this report");
+  for (let i = 0; i < 4; i++) {
+    await page.clock.fastForward(15_000);
+    await expect.poll(() => reportCalls).toBe(i + 2);
+  }
+  await expect(page.locator("#generated")).toContainText("This report may be a few minutes behind. Reload the page in a minute.");
+  await page.clock.fastForward(60_000);
+  await page.waitForTimeout(300);
+  expect(reportCalls).toBe(5);
+});
+
+test("live with a change saved a minute ago → exactly one more check after 60 s", async ({ page }) => {
+  await page.clock.install();
+  await mockBuild(page, SHA);
+  const github = await mockGitHub(page, { sha: SHA, minutesAgo: 1 });
+  await page.goto("/admin/seo/");
+  await expect(page.locator("#status")).toContainText("Live");
+  expect(github.commitCalls()).toBe(1);
+  await page.clock.fastForward(60_000);
+  await expect.poll(() => github.commitCalls()).toBe(2);
+  await expect(page.locator("#status")).toContainText("Live");
+  await page.clock.fastForward(10 * 60_000);
+  await page.waitForTimeout(300);
+  expect(github.commitCalls()).toBe(2);
+});
+
+test("live, then the extra check sees a newer saved change → Publishing", async ({ page }) => {
+  await page.clock.install();
+  await mockBuild(page, SHA);
+  const github = await mockGitHub(page, { shas: [SHA, "c".repeat(40)], minutesAgo: 1 });
+  await page.goto("/admin/seo/");
+  await expect(page.locator("#status")).toContainText("Live");
+  await page.clock.fastForward(60_000);
+  await expect(page.locator("#status")).toContainText("Publishing");
+  expect(github.commitCalls()).toBe(2);
 });
