@@ -4,8 +4,41 @@ import { PAGE_KEYS, PROFILE_HOSTS, type PageKey, type ProfileKey } from "./rules
 import type { Author, PageOverride, SeoContent, SeoIssue, SiteSettings } from "./types";
 
 const text = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");
-const opt = (v: unknown) => text(v) || undefined;
-const map = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const map = (v: unknown): Record<string, unknown> => (isMap(v) ? v : {});
+
+/**
+ * Readers that report a value of the wrong type (a list where text belongs,
+ * "yes" where on/off belongs) instead of silently dropping it. Numbers in
+ * text fields are kept as text (YAML reads `title: 2027` as a number).
+ */
+function readers(path: string, target: Omit<SeoIssue["target"], "field">, issues: SeoIssue[]) {
+  const warn = (field: string, what: string) =>
+    issues.push({ severity: "warning", message: `${path}: ${field} ${what}, so it was ignored. Open it in the admin portal and save it again.`, target: { ...target, field } });
+  return {
+    /** Optional text. */
+    opt(v: unknown, field: string): string | undefined {
+      if (v === undefined || v === null) return undefined;
+      if (typeof v === "string" || typeof v === "number") return String(v).trim() || undefined;
+      warn(field, "isn't plain text");
+      return undefined;
+    },
+    /** Optional on/off; only `true` is kept (off is the default). */
+    flag(v: unknown, field: string): true | undefined {
+      if (v === undefined || v === null || v === false) return undefined;
+      if (v === true) return true;
+      warn(field, "must be on or off (true or false)");
+      return undefined;
+    },
+    /** Optional map. */
+    map(v: unknown, field: string): Record<string, unknown> {
+      if (v === undefined || v === null) return {};
+      if (isMap(v)) return v;
+      warn(field, "is in the wrong format");
+      return {};
+    },
+  };
+}
 
 /** Drops undefined values so stored data and test expectations stay clean. */
 export function compact<T extends object>(o: T): T {
@@ -39,30 +72,35 @@ export function parseSeoFiles(files: Record<string, string>): { content: SeoCont
       }
       const d = readYaml(path, raw, { collection: "seo-pages", entry: key }, issues);
       if (!d) continue;
+      const read = readers(path, { collection: "seo-pages", entry: key }, issues);
       const o: PageOverride = compact({
-        title: opt(d.title),
-        description: opt(d.description),
-        shareImage: opt(d.shareImage),
-        shareImageAlt: opt(d.shareImageAlt),
-        noindex: d.noindex === true ? true : undefined,
+        title: read.opt(d.title, "title"),
+        description: read.opt(d.description, "description"),
+        shareImage: read.opt(d.shareImage, "shareImage"),
+        shareImageAlt: read.opt(d.shareImageAlt, "shareImageAlt"),
+        noindex: read.flag(d.noindex, "noindex"),
       });
       if (Object.keys(o).length) content.pages[key as PageKey] = o;
     } else if ((m = /^seo\/redirects\/([^/]+)\.ya?ml$/.exec(path))) {
       const d = readYaml(path, raw, { collection: "seo-redirects", entry: m[1] }, issues);
       if (!d) continue;
-      content.redirects.push(compact({ id: m[1], from: text(d.from), to: text(d.to), note: opt(d.note) }));
+      // from/to of the wrong type become "" and the validator reports them.
+      const read = readers(path, { collection: "seo-redirects", entry: m[1] }, issues);
+      content.redirects.push(compact({ id: m[1], from: text(d.from), to: text(d.to), note: read.opt(d.note, "note") }));
     } else if (path === "seo/site.yml") {
       const d = readYaml(path, raw, { collection: "seo-settings", entry: "site" }, issues);
       if (!d) continue;
-      const profiles = map(d.profiles);
-      const verification = map(d.verification);
-      const ai = text(d.aiCrawlers);
+      const read = readers(path, { collection: "seo-settings", entry: "site" }, issues);
+      const profiles = read.map(d.profiles, "profiles");
+      const verification = read.map(d.verification, "verification");
+      // A yes/no answer (`aiCrawlers: false`) is passed on as text so the validator says it must be allow or block.
+      const ai = typeof d.aiCrawlers === "boolean" ? String(d.aiCrawlers) : read.opt(d.aiCrawlers, "aiCrawlers");
       const site: SiteSettings = compact({
-        defaultShareImage: opt(d.defaultShareImage),
-        defaultShareImageAlt: opt(d.defaultShareImageAlt),
-        profiles: compact(Object.fromEntries((Object.keys(PROFILE_HOSTS) as ProfileKey[]).map((k) => [k, opt(profiles[k])]))),
-        verification: compact({ google: opt(verification.google), bing: opt(verification.bing) }),
-        aiCrawlers: (ai || undefined) as SiteSettings["aiCrawlers"],
+        defaultShareImage: read.opt(d.defaultShareImage, "defaultShareImage"),
+        defaultShareImageAlt: read.opt(d.defaultShareImageAlt, "defaultShareImageAlt"),
+        profiles: compact(Object.fromEntries((Object.keys(PROFILE_HOSTS) as ProfileKey[]).map((k) => [k, read.opt(profiles[k], `profiles.${k}`)]))),
+        verification: compact({ google: read.opt(verification.google, "verification.google"), bing: read.opt(verification.bing, "verification.bing") }),
+        aiCrawlers: ai as SiteSettings["aiCrawlers"],
       });
       content.site = site;
     } else if (path === "authors.yml") {
@@ -73,9 +111,12 @@ export function parseSeoFiles(files: Record<string, string>): { content: SeoCont
         issues.push({ severity: "error", message: "The author list is in the wrong format, so no authors are available. Open Settings → Authors and save it again.", target: { collection: "settings", entry: "authors" } });
         continue;
       }
+      const read = readers(path, { collection: "settings", entry: "authors" }, issues);
       for (const a of (list ?? []) as unknown[]) {
         const e = map(a);
-        content.authors.push(compact<Author>({ slug: text(e.slug), name: text(e.name), role: opt(e.role), bio: opt(e.bio), photo: opt(e.photo), photoAlt: opt(e.photoAlt), linkedin: opt(e.linkedin) }));
+        const slug = text(e.slug);
+        const f = (k: keyof Author) => read.opt(e[k], `${slug || "author"}.${k}`);
+        content.authors.push(compact<Author>({ slug, name: text(e.name), role: f("role"), bio: f("bio"), photo: f("photo"), photoAlt: f("photoAlt"), linkedin: f("linkedin") }));
       }
     }
   }
