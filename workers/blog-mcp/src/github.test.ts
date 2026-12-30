@@ -117,12 +117,21 @@ describe("GitHub", () => {
     await expect(gh.commit(REPO, [{ path: "posts/a.md", content: "x" }], "m")).rejects.toThrow(/changed while saving/);
   });
 
-  test("a 422 before the final step is not mistaken for a race", async () => {
+  test("a 422 building the tree (e.g. deleting a file someone just removed) is explained, not retried", async () => {
     const routes = commitRoutes(() => ok({}));
-    routes[`POST /repos/${REPO}/git/trees`] = () => new Response("bad tree", { status: 422 });
+    routes[`POST /repos/${REPO}/git/trees`] = () => new Response("tree.sha does not exist", { status: 422 });
+    const { gh, calls } = fake(routes);
+    await expect(gh.commit(REPO, [{ path: "seo/redirects/gone.yml", delete: true }], "m")).rejects.toThrow("Someone changed the blog at the same time. Please try again.");
+    expect(calls.filter((c) => c.path.endsWith("/git/trees"))).toHaveLength(1);
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+  });
+
+  test("a 422 at another early step is not mistaken for a race", async () => {
+    const routes = commitRoutes(() => ok({}));
+    routes[`POST /repos/${REPO}/git/blobs`] = () => new Response("bad blob", { status: 422 });
     const { gh, calls } = fake(routes);
     await expect(gh.commit(REPO, [{ path: "posts/a.md", content: "x" }], "m")).rejects.toThrow(/failed \(422\)/);
-    expect(calls.filter((c) => c.path.endsWith("/git/trees"))).toHaveLength(1);
+    expect(calls.filter((c) => c.path.endsWith("/git/blobs"))).toHaveLength(1);
   });
 
   test("403 (no access) explains itself", async () => {

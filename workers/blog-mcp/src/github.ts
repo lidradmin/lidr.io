@@ -112,7 +112,9 @@ export class GitHub {
           );
           tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
         }
+        stage = "tree";
         const newTree = await this.req<{ sha: string }>("POST", `/repos/${repo}/git/trees`, { base_tree: baseCommit.tree.sha, tree });
+        stage = "commit";
         const commit = await this.req<{ sha: string }>("POST", `/repos/${repo}/git/commits`, { message, tree: newTree.sha, parents: [base] });
         stage = "update-ref";
         await this.req("PATCH", `/repos/${repo}/git/refs/heads/main`, { sha: commit.sha, force: false });
@@ -121,6 +123,8 @@ export class GitHub {
         const raced = e instanceof GitHubError && e.status === 422 && stage === "update-ref";
         if (raced && attempt < 2) continue;
         if (raced) throw new Error("The blog changed while saving (someone else published at the same moment). Try publishing again.");
+        // GitHub refuses a tree that no longer fits main, e.g. removing a file someone else just removed.
+        if (e instanceof GitHubError && e.status === 422 && stage === "tree") throw new Error("Someone changed the blog at the same time. Please try again.");
         if (e instanceof GitHubError && (e.status === 403 || e.status === 404)) {
           throw new Error("GitHub refused the save: your account doesn't have permission to publish to the blog. Ask the site owner to invite you to lidr-blog.");
         }
