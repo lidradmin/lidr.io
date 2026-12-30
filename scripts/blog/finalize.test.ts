@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { EMPTY_SEO } from "../../lib/seo/types";
 import { finalizeOut } from "./finalize";
 
 test("removes __empty placeholders and appends redirects", () => {
@@ -71,4 +72,36 @@ test("removes blog/page and blog/tag when emptied, keeps them when not", () => {
   finalizeOut(out2, { enabled: true, posts: [], tags: [], retired: [], redirects: [] });
   expect(existsSync(join(out2, "blog/page/2"))).toBe(true);
   expect(existsSync(join(out2, "blog/tag"))).toBe(false);
+});
+
+test("SEO redirects are written after blog redirects, with and without the trailing slash", () => {
+  const out = mkdtempSync(join(tmpdir(), "out-"));
+  finalizeOut(out, { ...empty, redirects: [{ from: "/blog/a/", to: "/blog/b/" }] }, { ...EMPTY_SEO, redirects: [{ from: "/old-features/", to: "/features/" }] });
+  const text = readFileSync(join(out, "_redirects"), "utf8");
+  expect(text).toContain("/blog/a/  /blog/b/  301\n/blog/a  /blog/b/  301\n/old-features/  /features/  301\n/old-features  /features/  301");
+});
+
+test("SEO redirects alone still create the generated block, idempotently", () => {
+  const out = mkdtempSync(join(tmpdir(), "out-"));
+  const seo = { ...EMPTY_SEO, redirects: [{ from: "/x/", to: "/y/" }] };
+  finalizeOut(out, { ...empty, redirects: [] }, seo);
+  finalizeOut(out, { ...empty, redirects: [] }, seo);
+  const r = readFileSync(join(out, "_redirects"), "utf8");
+  expect(r.split("# blog (generated)").length).toBe(2);
+  expect(r.trim()).toBe("# blog (generated)\n/x/  /y/  301\n/x  /y/  301");
+});
+
+test("build.json records the content and site commits", () => {
+  const out = mkdtempSync(join(tmpdir(), "out-"));
+  finalizeOut(out, { ...empty, redirects: [] }, { ...EMPTY_SEO, contentCommit: "abc" }, { siteCommit: "def", now: "2026-12-30T12:00:00.000Z" });
+  expect(JSON.parse(readFileSync(join(out, "build.json"), "utf8"))).toEqual({ contentCommit: "abc", siteCommit: "def", builtAt: "2026-12-30T12:00:00.000Z" });
+});
+
+test("build.json uses null when commits are unknown", () => {
+  const out = mkdtempSync(join(tmpdir(), "out-"));
+  finalizeOut(out, { ...empty, redirects: [] });
+  const j = JSON.parse(readFileSync(join(out, "build.json"), "utf8"));
+  expect(j.contentCommit).toBeNull();
+  expect(j.siteCommit).toBeNull();
+  expect(typeof j.builtAt).toBe("string");
 });

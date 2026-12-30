@@ -12,6 +12,10 @@
 /blog/rss.xml
   Content-Type: application/rss+xml; charset=utf-8
 
+# Build status for the SEO report page, which polls it, so it must never be cached.
+/build.json
+  Cache-Control: no-store
+
 # Blog editor (spec §9). Script sources are pinned to the exact Decap version
 # loaded by public/admin/index.html — update both together.
 /admin/*
