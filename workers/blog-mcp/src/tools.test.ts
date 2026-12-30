@@ -187,10 +187,175 @@ describe("tools", () => {
   });
 });
 
+describe("tool list", () => {
+  test("every listed tool has a handler", async () => {
+    for (const d of tools().defs) expect((await call(d.name)).text).not.toMatch(/^Unknown tool/);
+  });
+});
+
 describe("sandboxCommand", () => {
   test("quotes paths and URLs safely", () => {
     const c = sandboxCommand("/a/b'; rm -rf /", "https://x/upload/t'1");
     expect(c).toContain(`SRC='/a/b'\\''; rm -rf /'`);
     expect(c).toContain(`'https://x/upload/t'\\''1'`);
+  });
+});
+
+describe("seo tools", () => {
+  const CODE = "abcdefghijklmnopqrstuvwxyz12";
+
+  test("get_seo redacts verification codes", async () => {
+    gh.files.set("seo/site.yml", `verification:\n  google: ${CODE}\n`);
+    const r = await call("get_seo");
+    expect(JSON.stringify(r.structured)).not.toContain(CODE);
+    expect(r.text).not.toContain(CODE);
+    expect((r.structured as { site: { verification: { google: string; bing: string } } }).site.verification).toEqual({ google: "set", bing: "not set" });
+  });
+
+  test("update_page_seo saves one file in one commit", async () => {
+    const r = await call("update_page_seo", { page: "pricing", title: "Pricing for construction teams" });
+    expect(r.isError).toBeFalsy();
+    expect(gh.commits).toHaveLength(1);
+    expect(gh.files.get("seo/pages/pricing.yml")).toContain("title: Pricing for construction teams");
+  });
+
+  test("update_page_seo keeps the page's other settings and comments", async () => {
+    gh.files.set("seo/pages/pricing.yml", "# set by the editor\ntitle: Pricing for construction teams\nshareImage: /images/blog/seo/pricing.jpg\nshareImageAlt: A site manager on a phone\n");
+    const r = await call("update_page_seo", { page: "pricing", title: "", description: "What Lidr costs for construction teams, with every plan and what each one includes." });
+    expect(r.isError).toBeFalsy();
+    const saved = gh.files.get("seo/pages/pricing.yml") as string;
+    expect(saved).toContain("# set by the editor");
+    expect(saved).toContain("shareImage: /images/blog/seo/pricing.jpg");
+    expect(saved).toContain("shareImageAlt: A site manager on a phone");
+    expect(saved).toContain("description: What Lidr costs");
+    expect(saved).not.toContain("title:");
+  });
+
+  test("update_page_seo refuses a too-long title and commits nothing", async () => {
+    const r = await call("update_page_seo", { page: "pricing", title: "x".repeat(80) });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("characters as Google shows it");
+    expect(gh.commits).toHaveLength(0);
+  });
+
+  test("update_page_seo refuses hiding a page that can't be hidden", async () => {
+    const r = await call("update_page_seo", { page: "pricing", noindex: true });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("can't be hidden");
+    expect(gh.commits).toHaveLength(0);
+  });
+
+  test("manage_redirects refuses a loop and accepts a direct redirect", async () => {
+    const ok = await call("manage_redirects", { add: [{ from: "/one/", to: "/two/" }] });
+    expect(ok.isError).toBeFalsy();
+    const bad = await call("manage_redirects", { add: [{ from: "/two/", to: "/one/" }] });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain("loop");
+    expect(gh.commits).toHaveLength(1);
+  });
+
+  test("manage_redirects saves a chain pointing at the final page and says so", async () => {
+    await call("manage_redirects", { add: [{ from: "/two/", to: "/features/" }] });
+    const r = await call("manage_redirects", { add: [{ from: "https://lidr.io/one", to: "/two/" }] });
+    expect(r.isError).toBeFalsy();
+    expect(r.text).toContain("straight to /features/");
+    expect(gh.files.get("seo/redirects/one.yml")).toBe("from: /one/\nto: /two/\n");
+    expect(gh.commits).toHaveLength(2);
+  });
+
+  test("manage_redirects refuses a live page and a duplicate old address", async () => {
+    expect((await call("manage_redirects", { add: [{ from: "/pricing/", to: "/features/" }] })).text).toContain("live page");
+    await call("manage_redirects", { add: [{ from: "/old/", to: "/features/" }] });
+    const dup = await call("manage_redirects", { add: [{ from: "/old", to: "/pricing/" }] });
+    expect(dup.isError).toBe(true);
+    expect(dup.text).toContain("already a redirect from /old/");
+    expect(gh.commits).toHaveLength(1);
+  });
+
+  test("manage_redirects makes all changes in one commit, checked together", async () => {
+    gh.files.set("seo/redirects/a.yml", "from: /a/\nto: /features/\n");
+    const r = await call("manage_redirects", { add: [{ from: "/b/", to: "/c/" }, { from: "/c/", to: "/pricing/", note: "Old pricing" }], remove: ["/a/"] });
+    expect(r.isError).toBeFalsy();
+    expect(gh.commits).toHaveLength(1);
+    expect(gh.commits[0].files.map((f) => [f.path, !!f.delete])).toEqual([
+      ["seo/redirects/a.yml", true],
+      ["seo/redirects/b.yml", false],
+      ["seo/redirects/c.yml", false],
+    ]);
+    expect(gh.files.get("seo/redirects/c.yml")).toContain("note: Old pricing");
+    // /b/ → /c/ → /pricing/ is a chain within the same save: warned, not refused.
+    expect(r.text).toContain("straight to /pricing/");
+    // A loop made only by the combination is refused as a whole.
+    const loop = await call("manage_redirects", { add: [{ from: "/x/", to: "/y/" }, { from: "/y/", to: "/x/" }] });
+    expect(loop.isError).toBe(true);
+    expect(gh.commits).toHaveLength(1);
+  });
+
+  test("manage_redirects removes by the redirect's old address, whatever its file is called", async () => {
+    gh.files.set("seo/redirects/old-name.yml", "from: /renamed-later/\nto: /features/\n");
+    const r = await call("manage_redirects", { remove: ["https://lidr.io/renamed-later"] });
+    expect(r.isError).toBeFalsy();
+    expect(gh.commits[0].files).toEqual([{ path: "seo/redirects/old-name.yml", delete: true }]);
+    expect((await call("manage_redirects", { remove: ["/nope/"] })).text).toContain("no redirect from /nope/");
+  });
+
+  test("manage_redirects names new files like the editor, adding -2 when taken", async () => {
+    gh.files.set("seo/redirects/old-page.yml", "from: /something-else/\nto: /features/\n");
+    const r = await call("manage_redirects", { add: [{ from: "/old-page/", to: "/pricing/" }] });
+    expect(r.isError).toBeFalsy();
+    expect(gh.files.get("seo/redirects/old-page-2.yml")).toBe("from: /old-page/\nto: /pricing/\n");
+    // Changing a redirect: remove and re-add in one call keeps its file name (one write, no delete).
+    const change = await call("manage_redirects", { remove: ["/old-page/"], add: [{ from: "/old-page/", to: "/about/" }] });
+    expect(change.isError).toBeFalsy();
+    expect(gh.commits[1].files).toEqual([{ path: "seo/redirects/old-page-2.yml", content: "from: /old-page/\nto: /about/\n" }]);
+    expect(gh.files.get("seo/redirects/old-page.yml")).toBe("from: /something-else/\nto: /features/\n");
+  });
+
+  test("update_site_seo can't set verification codes and never echoes them", async () => {
+    gh.files.set("seo/site.yml", `verification:\n  google: ${CODE}\n`);
+    const r = await call("update_site_seo", { verification: { google: "zyxwvutsrqponmlkjihgfedcba98" } });
+    expect(r.isError).toBe(true);
+    expect(r.text).not.toContain("zyxwvutsrqponmlkjihgfedcba98");
+    expect(gh.commits).toHaveLength(0);
+    const ok = await call("update_site_seo", { aiCrawlers: "block" });
+    expect(ok.isError).toBeFalsy();
+    expect(JSON.stringify(ok)).not.toContain(CODE);
+  });
+
+  test("update_site_seo keeps other settings and comments", async () => {
+    gh.files.set("seo/site.yml", `# site settings\ndefaultShareImage: /images/blog/seo/share.jpg\ndefaultShareImageAlt: The Lidr app on a phone\nverification:\n  google: ${CODE}\nprofiles:\n  x: https://x.com/lidr\n`);
+    const r = await call("update_site_seo", { aiCrawlers: "block", profiles: { linkedin: "https://www.linkedin.com/company/lidr", x: "" } });
+    expect(r.isError).toBeFalsy();
+    const saved = gh.files.get("seo/site.yml") as string;
+    expect(saved).toContain("# site settings");
+    expect(saved).toContain("defaultShareImage: /images/blog/seo/share.jpg");
+    expect(saved).toContain(`google: ${CODE}`);
+    expect(saved).toContain("aiCrawlers: block");
+    expect(saved).toContain("linkedin: https://www.linkedin.com/company/lidr");
+    expect(saved).not.toContain("x.com");
+    const bad = await call("update_site_seo", { profiles: { linkedin: "https://example.com/lidr" } });
+    expect(bad.isError).toBe(true);
+    expect(gh.commits).toHaveLength(1);
+  });
+
+  test("update_topic_seo sets topic SEO, keeps tags.yml as written and refuses bad lengths", async () => {
+    gh.files.set("tags.yml", `# topics\n${TAGS.trimEnd()} # keep me\n`);
+    const r = await call("update_topic_seo", { topic: "reporting", seoTitle: "Construction site reports", noindex: true });
+    expect(r.isError).toBeFalsy();
+    const saved = gh.files.get("tags.yml") as string;
+    expect(saved).toContain("# topics");
+    expect(saved).toContain("# keep me");
+    expect(saved).toContain("seoTitle: Construction site reports");
+    expect(saved).toContain("noindex: true");
+    const bad = await call("update_topic_seo", { topic: "reporting", seoDescription: "Too short" });
+    expect(bad.isError).toBe(true);
+    expect(gh.commits).toHaveLength(1);
+    expect((await call("update_topic_seo", { topic: "nope", noindex: true })).isError).toBe(true);
+  });
+
+  test("seo_check lists problems", async () => {
+    gh.files.set("seo/redirects/a.yml", "from: /pricing/\nto: /features/\n");
+    const r = await call("seo_check");
+    expect(r.text).toContain("live page");
   });
 });

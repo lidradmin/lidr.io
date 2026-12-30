@@ -8,6 +8,8 @@ Workflow for a new post:
 4. Photos: if the user attached photos, for each one call start_photo_upload, then run the returned sandbox_command in your code execution tool (bash). It converts the photo to a location-free JPEG and uploads it. Use the returned path as the cover or as ![description](path) in the text. If the upload command can't reach mcp.lidr.io, tell the user: "To include photos, turn on network access for mcp.lidr.io in Settings → Capabilities → Code execution", and publish without the photo. Never invent photos or link images from other websites.
 5. Call publish_post. Tell the user the live address and that it appears in about 3 minutes. Mention any warnings briefly.
 
+SEO (how pages look in Google, redirects, profile links, the AI assistants switch): call get_seo first, change only what was asked with update_page_seo, update_topic_seo, manage_redirects or update_site_seo, and pass on any warning in the reply. seo_check lists current problems. Search engine verification codes can only be changed in lidr.io/admin.
+
 To change an existing post: call get_post for its exact current text and settings, change only what was asked, then publish_post with the same slug and update: true (keep everything else identical). To take a post down: hide_post. Posts are never deleted.
 
 Writing rules:

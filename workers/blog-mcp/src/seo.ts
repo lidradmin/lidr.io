@@ -44,10 +44,15 @@ export async function loadSeo(gh: ReadRepo, repo: string): Promise<LoadedSeo> {
 
 const issueId = (i: SeoIssue) => `${i.severity}|${i.target.collection}|${i.target.entry ?? ""}|${i.target.field ?? ""}|${i.message}`;
 
+/** Issues of one severity present after a change that weren't there before it. */
+export function newIssues(before: SeoIssue[], after: SeoIssue[], severity: SeoIssue["severity"]): SeoIssue[] {
+  const old = new Set(before.filter((i) => i.severity === severity).map(issueId));
+  return after.filter((i) => i.severity === severity && !old.has(issueId(i)));
+}
+
 /** Errors present after a change that weren't there before it. */
 export function newErrors(before: SeoIssue[], after: SeoIssue[]): SeoIssue[] {
-  const old = new Set(before.filter((i) => i.severity === "error").map(issueId));
-  return after.filter((i) => i.severity === "error" && !old.has(issueId(i)));
+  return newIssues(before, after, "error");
 }
 
 /** The content and every issue after a proposed file change (`text: null` deletes the file). */
