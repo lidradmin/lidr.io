@@ -69,6 +69,11 @@ Where a GitHub or Cloudflare screen may be worded differently from this runbook,
 - [ ] Cloudflare, Pages, `lidr-io`, Settings, Variables and secrets: add `BLOG_CONTENT_REPO` = `https://github.com/lidradmin/lidr-blog.git`, for Production **and** Preview.
 - [ ] Settings, Builds (look for "Deploy hooks"): add a hook named `blog-content` on branch `main` and copy its URL.
 - [ ] In `lidradmin/lidr-blog`: Settings, Environments, `production` (created in step 1), "Environment secrets", Add environment secret: `CF_DEPLOY_HOOK` = that URL. Don't add it as a repository secret: environment secrets are only readable by runs on `main`, so workflows on other branches can't read it.
+- [ ] In `lidradmin/lidr-blog`, check `.github/workflows/publish.yml`: its `paths` list decides which commits rebuild lidr.io. It must be:
+  ```yaml
+  paths: ["posts/**", "images/**", "tags.yml", "authors.yml", "seo/**"]
+  ```
+  Without `authors.yml` and `seo/**`, author and SEO changes are saved but never go live (until a post change triggers a build). Commits that touch only other files (README, docs, `.github`) never rebuild the site.
 - [ ] Trigger a deploy (Deployments, Retry latest). The build log must show `blog: N post(s)...`, not `disabled`.
 - [ ] Check the editor's security header:
   ```sh
@@ -114,18 +119,18 @@ redirect URI.
 
 Everything below is at `https://lidr.io/admin/` (sign in with GitHub, as for posts).
 
-- **SEO: Pages** (left menu): the Google title, Google description and "hide from Google" switch for each main page (home, features, pricing and so on).
+- **SEO: Pages** (left menu): the Google title, Google description, Share image (the picture shown when that page is shared) and "hide from Google" switch for each main page (home, features, pricing and so on).
 - **SEO: Redirects**: send visitors from an old address to a new one.
-- **SEO: Site settings**: company profile links (LinkedIn, X, Facebook, Instagram), the AI assistants switch (allow or block) and search engine verification codes. Verification codes can only be changed here, never from Claude.
-- **Settings → Authors**: add authors (name, web address part, role, bio). **Settings → Topics** has each topic's Google title, Google description and hide switch.
+- **SEO: Site settings**: the default share image (used for any page without its own), company profile links (LinkedIn, X, Facebook, Instagram), the AI assistants switch (allow or block) and search engine verification codes. Verification codes and the default share image can only be changed here, never from Claude.
+- **Settings → Authors**: add authors (name, web address part, role, bio, photo, LinkedIn link). **Settings → Topics** has each topic's Google title, Google description and hide switch.
 - **Blog posts → a post**: Author, Share image (the picture shown when the post is shared) and "Hide from Google".
 
 How it behaves:
 
 - **An empty field keeps the current text.** Leave a Google title or description empty and the page's normal text is used.
 - **Changes are live in about 3 minutes** after you save (publish) in the editor.
-- **Problems are listed at `https://lidr.io/admin/seo/`** after each build, and the owner (`BLOG_OWNER`) is mentioned in a GitHub issue in `lidr-blog`.
-- **What is ignored vs blocked:** a bad optional setting (for example a malformed profile link, or a redirect that points at a page that doesn't exist) is ignored and reported, and the rest of the site still builds. A setting that would break the site (a redirect loop, a redirect from a live page, a clash with a system address such as `/admin/`) is blocked, and the previous version stays live.
+- **Problems are listed at `https://lidr.io/admin/seo/`** after each build. The owner (`BLOG_OWNER`) is also mentioned in a GitHub issue in `lidr-blog`: the content check workflow runs on every push and opens or updates that issue.
+- **What is refused vs ignored:** when you save, the admin portal checks each field on its own (lengths, link format) and, for redirects, refuses only one from a system address (such as `/admin/`). Problems that depend on other settings are saved anyway: a redirect to a page that doesn't exist, a redirect loop, a redirect from a live page, a clash with one of the site's own redirects. The build then **ignores that one setting** and the rest of the site still publishes. If that redirect existed before, it stops working. Ignored settings are listed under **Must fix** at `https://lidr.io/admin/seo/`. Claude (section 11) refuses these problems up front, before saving.
 
 ## 11. SEO from Claude
 
@@ -157,5 +162,5 @@ Things to know:
 - **Head snapshot safety net:** `npm run seo:snapshot write out <file.json>` records the SEO tags of a built site (`out/`); `npm run seo:snapshot compare out <file.json>` fails if anything changed. Use it around refactors that should not change SEO output.
 - **`npm run test:admin` needs network** (it loads the editor from the CDN).
 - **Known limits:**
-  - The connector can't see `public/_redirects`, so the site build re-checks redirects against reserved addresses and fails or ignores them there.
+  - The connector can't see `public/_redirects`, so the site build re-checks redirects against reserved addresses and ignores the ones that clash (it never fails the build for this). They show under Must fix in the SEO report.
   - The visual tests (`npm run test:visual`) were already failing before this work.

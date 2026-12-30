@@ -16,6 +16,9 @@
 3. `/download/` is a client component, so its overrides go through a new `app/download/layout.tsx`.
 4. Most pages have no `og:image` today (a page's `openGraph` replaces the layout's). The site default share image, when set, is applied to every page; while unset, output is unchanged.
 5. Redirect cap is 500 SEO redirects (each emits 2 lines; well under Cloudflare's 2,000).
+6. Accepted after final review: the SEO report (`/admin/seo/`) doesn't show the result of lidr-blog's content check workflow; that result reaches the owner through the GitHub issue the check workflow opens on push.
+7. Accepted after final review: the connector can't set the site's default share image (it needs an image upload). It is admin-portal only (SEO: Site settings).
+8. Required outside this repo: lidr-blog's `.github/workflows/publish.yml` `paths` must include `"authors.yml"` and `"seo/**"` (alongside `posts/**`, `images/**`, `tags.yml`), or author and SEO changes never rebuild lidr.io. The SEO report's live status treats only these paths as site changes.
 
 **Conventions (all tasks):**
 - Repo: `/Users/conor.mullan/Documents/Lidr.io`. Work in a worktree on branch `feat/seo-management` (Task 0).
