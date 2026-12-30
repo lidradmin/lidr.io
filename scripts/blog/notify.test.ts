@@ -138,6 +138,33 @@ describe("notify", () => {
     expect((actions[0] as { body: string }).body).toContain("Title too long.");
   });
 
+  test("SEO problems get their own section with SEO wording", () => {
+    const seo = { level: "soft" as const, field: "SEO → Pages → about → title", message: "Title too long." };
+    const body = renderBody("_setup", [seo], ctx);
+    expect(body).toContain("the site's SEO settings");
+    expect(body).toContain("**SEO settings**");
+    expect(body).toContain("Some SEO settings were ignored. The site is live and uses the default text for these:");
+    expect(body).toContain("- SEO → Pages → about → title: Title too long.");
+    expect(body).not.toContain("The post is live");
+    expect(body).not.toContain("photo folders");
+  });
+
+  test("setup issue with SEO and blog problems keeps the blog wording for the blog ones", () => {
+    const seo = { level: "soft" as const, field: "SEO", message: "Crashed." };
+    const tag = { level: "soft" as const, field: "tags", message: "Odd tag." };
+    const body = renderBody("_setup", [seo, tag], ctx);
+    expect(body).toContain("the blog's settings or photo folders");
+    expect(body).toContain("**The post is live, but these are worth fixing:**\n- Odd tag.");
+    expect(body).toContain("- SEO: Crashed.");
+    expect(body.indexOf("Odd tag.")).toBeLessThan(body.indexOf("**SEO settings**"));
+  });
+
+  test("setup issues without SEO problems keep the old wording", () => {
+    const body = renderBody("_setup", [{ level: "soft", field: "tags", message: "Odd tag." }], ctx);
+    expect(body).toContain("the blog's settings or photo folders");
+    expect(body).not.toContain("SEO settings");
+  });
+
   test("only _tags/_content/_images/_seo are setup keys; other underscore keys are posts", () => {
     const g = groupProblems({ problems: { _content: [{ level: "soft", field: "a", message: "b" }], _weird: [{ level: "soft", field: "a", message: "b" }] } });
     expect(Object.keys(g).sort()).toEqual(["_setup", "_weird"]);

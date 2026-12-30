@@ -68,20 +68,34 @@ const bullets = (ps: Problem[]) => {
   return out;
 };
 
+// The setup group mixes blog problems with SEO ones (report key "_seo", whose fields start with "SEO").
+const isSeo = (p: Problem) => p.field === "SEO" || p.field.startsWith("SEO → ");
+
 export function renderBody(key: string, problems: Problem[], ctx: Ctx, who?: string): string {
-  const hard = problems.filter((p) => p.level === "hard");
-  const soft = problems.filter((p) => p.level === "soft");
+  const seo = key === "_setup" ? problems.filter(isSeo) : [];
+  const rest = seo.length ? problems.filter((p) => !isSeo(p)) : problems;
+  const hard = rest.filter((p) => p.level === "hard");
+  const soft = rest.filter((p) => p.level === "soft");
   const person = who ?? assigneeFor(key, ctx, {});
   const lines = [
     `<!-- blog-check:${Buffer.from(key).toString("base64url")}:${fingerprint(problems)} -->`,
     key === "_setup"
-      ? `@${ctx.owner}, the blog checker found a problem with the blog's settings or photo folders (commit ${ctx.sha.slice(0, 7)}).`
+      ? `@${ctx.owner}, the blog checker found a problem with ${rest.length ? "the blog's settings or photo folders" : "the site's SEO settings"} (commit ${ctx.sha.slice(0, 7)}).`
       : `Hi @${person}, the blog checker found something in **${safe(key)}** (commit ${ctx.sha.slice(0, 7)}).`,
     "",
   ];
   if (hard.length) lines.push("**Your latest change isn't live yet.** Fix these first:", ...bullets(hard), "");
   if (soft.length) {
     lines.push(hard.length ? "**Also worth fixing:**" : "**The post is live, but these are worth fixing:**", ...bullets(soft), "");
+  }
+  if (seo.length) {
+    lines.push(
+      "**SEO settings**",
+      "Some SEO settings were ignored. The site is live and uses the default text for these:",
+      ...seo.slice(0, MAX_BULLETS).map((p) => `- ${safe(p.field)}: ${safe(p.message)}`),
+      ...(seo.length > MAX_BULLETS ? [`…and ${seo.length - MAX_BULLETS} more (see the Actions log)`] : []),
+      ""
+    );
   }
   if (key !== "_setup") lines.push(`Open it in the editor: ${ctx.adminUrl}#/collections/blog/entries/${encodeURIComponent(key)}`, "");
   const details = problems.filter((p) => p.detail);
