@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Lidr.io SEO report</title>
+    <link rel="icon" href="/favicon-32x32.png" />
+    <link rel="stylesheet" href="/admin/seo/report.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap top-row">
+        <p class="brand">Lidr.io</p>
+        <a class="top-link" href="/admin/">Open the admin portal</a>
+      </div>
+    </header>
+    <main class="wrap">
+      <h1>SEO report</h1>
+      <p class="lede" id="generated">How lidr.io looks to Google, and what to fix.</p>
+
+      <section class="card status" id="status-card" aria-labelledby="status-h">
+        <h2 id="status-h">Is my change live?</h2>
+        <p id="status" class="status-text" aria-live="polite">Checking…</p>
+        <p class="status-actions"><button type="button" id="recheck" hidden>Check again</button></p>
+      </section>
+
+      <section class="card" aria-labelledby="must-h">
+        <h2 id="must-h" class="sev sev-must">Must fix <span class="count" id="must-count"></span></h2>
+        <p class="hint">These were ignored, so the site uses its default text or skips them.</p>
+        <ul id="must" class="rows"></ul>
+      </section>
+      <section class="card" aria-labelledby="should-h">
+        <h2 id="should-h" class="sev sev-should">Should fix <span class="count" id="should-count"></span></h2>
+        <p class="hint">These work, but could be better in Google.</p>
+        <ul id="should" class="rows"></ul>
+      </section>
+      <section class="card" aria-labelledby="hidden-h">
+        <h2 id="hidden-h">Hidden from Google <span class="count" id="hidden-count"></span></h2>
+        <ul id="hidden" class="rows"></ul>
+      </section>
+      <section class="card" aria-labelledby="info-h">
+        <h2 id="info-h">Good to know <span class="count" id="info-count"></span></h2>
+        <ul id="info" class="rows"></ul>
+      </section>
+      <section class="card" aria-labelledby="redir-h">
+        <h2 id="redir-h">Redirects <span class="count" id="redirects-count"></span></h2>
+        <ul id="redirects" class="rows"></ul>
+      </section>
+      <section class="card" aria-labelledby="site-h">
+        <h2 id="site-h">Site settings</h2>
+        <dl id="site" class="settings"></dl>
+      </section>
+    </main>
+    <script src="/admin/seo/report.js"></script>
+  </body>
+</html>
