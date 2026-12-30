@@ -180,7 +180,7 @@ export function buildCmsConfig(o: CmsOptions = DEFAULT_CMS_OPTIONS) {
             required: false,
             hint: "Add people in Settings → Authors.",
           },
-          { name: "shareImage", label: "Share image (optional)", widget: "image", required: false, choose_url: false, hint: "Replaces the automatic share image.", media_library: { config: { max_file_size: RULES.maxImageBytes } } },
+          { name: "shareImage", label: "Share image", widget: "image", required: false, choose_url: false, hint: "Replaces the automatic share image.", media_library: { config: { max_file_size: RULES.maxImageBytes } } },
           altField("shareImageAlt", "Describe the share image", "What the photo shows. Needed if you add a share image."),
           { name: "noindex", label: "Hide from Google", widget: "boolean", default: false, required: false, hint: "The post stays on the blog for people, but Google won't list it." },
           { name: "draft", label: "Hide this post (draft)", widget: "boolean", default: false, required: false },
@@ -299,7 +299,7 @@ export function buildCmsConfig(o: CmsOptions = DEFAULT_CMS_OPTIONS) {
         fields: [
           { name: "from", label: "Old address", widget: "string", pattern: REDIRECT_FROM_PATTERN, hint: "The address people used to visit, e.g. /old-page/ or https://lidr.io/old-page/." },
           { name: "to", label: "New address", widget: "string", pattern: REDIRECT_TO_PATTERN, hint: "Where to send them, e.g. /features/." },
-          { name: "note", label: "Note (optional)", widget: "string", required: false, pattern: maxPattern(SEO_RULES.noteMax), hint: "Why this redirect exists. Only editors see it." },
+          { name: "note", label: "Note", widget: "string", required: false, pattern: maxPattern(SEO_RULES.noteMax), hint: "Why this redirect exists. Only editors see it." },
         ],
       },
       {

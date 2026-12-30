@@ -36,6 +36,22 @@
     var local = localSrc(latestGetAsset, img.getAttribute("src"));
     if (local) img.setAttribute("src", local);
   }, true);
+  // SEO rules and checks shared with the build (lib/seo/browser.ts, bundled to
+  // /admin/seo-lib.js by prepare.ts). If it failed to load, posts still preview.
+  var Seo = window.LidrSeo;
+  function googleCard(title, path, description) {
+    var crumbs = path.split("/").filter(Boolean);
+    return h("div", { className: "serp" },
+      h("p", { className: "serp-url" }, ["lidr.io"].concat(crumbs).join(" \u203a ")),
+      h("p", { className: "serp-title" }, title),
+      h("p", { className: "serp-desc" }, description || "Google will pick text from the page.")
+    );
+  }
+  function problems(list) {
+    return list.length
+      ? h("ul", { className: "problems" }, list.map(function (p, i) { return h("li", { key: i }, p.message); }))
+      : h("p", { className: "ok" }, "No problems found.");
+  }
   var PostPreview = createClass({
     // Photos inside the post text are rendered by the editor itself, so swap
     // their addresses after each render.
@@ -63,6 +79,12 @@
         { className: "post", ref: this.setRoot },
         get("draft") ? h("p", { className: "notice" }, "Hidden: this post won't appear on lidr.io while 'Hide this post' is on.") : null,
         get("redirectTo") ? h("p", { className: "notice" }, "Retired: visitors will be sent to " + get("redirectTo")) : null,
+        get("noindex") ? h("p", { className: "notice" }, "Hidden from Google: the post stays on the blog, but Google won't list it.") : null,
+        // How the post looks in Google, above the page mirror so the title block stays as on lidr.io.
+        Seo ? h("div", { className: "post-seo" },
+          googleCard(get("title") ? Seo.displayedTitle(get("title"), false) : "Untitled post", "/blog/" + (entry.get("slug") || "") + "/", get("description")),
+          h("p", { className: "address" }, "Web address: lidr.io/blog/" + (entry.get("slug") || "\u2026") + "/ (to change it on a live post, ask Claude to move the post, or a developer)")
+        ) : null,
         h("p", { className: "crumb" }, "Blog"),
         h("h1", { className: "title" }, get("title") || "Untitled post"),
         h("div", { className: "bar" }),
@@ -72,5 +94,60 @@
       );
     },
   });
-  CMS.registerPreviewTemplate("blog", PostPreview);
+  if (!Seo) {
+    CMS.registerPreviewTemplate("blog", PostPreview);
+    return;
+  }
+  function count(n) {
+    var t = Seo.SEO_RULES.title;
+    return h("p", { className: n < t.min || n > t.max ? "count over" : "count" }, n + " of " + t.max + " characters as Google shows it");
+  }
+  function pagePreview(key) {
+    return createClass({
+      render: function () {
+        var e = this.props.entry;
+        var get = function (k) { var v = e.getIn(["data", k]); return v === undefined || v === null || v === "" ? undefined : v; };
+        var o = { title: get("title"), description: get("description"), shareImage: get("shareImage"), shareImageAlt: get("shareImageAlt"), noindex: get("noindex") === true };
+        var shown = o.title ? Seo.displayedTitle(o.title, key === "home") : "(current title)";
+        return h("div", { className: "seo-preview" },
+          h("h2", null, "How " + Seo.PAGE_LABELS[key] + " looks in Google"),
+          googleCard(shown, Seo.PAGE_PATHS[key], o.description),
+          o.title ? count(Seo.charCount(shown)) : null,
+          o.noindex ? h("p", { className: "notice" }, "Hidden from Google: this page won't appear in search results.") : null,
+          problems(Seo.pageFieldIssues(key, o))
+        );
+      },
+    });
+  }
+  // Decap picks a file collection's preview by FILE name and a folder collection's by
+  // collection name, in one shared list. The SEO: Pages file "blog" (Blog home) has the
+  // same name as the posts collection, so each page template checks which collection
+  // it is drawing for and hands posts to PostPreview.
+  var PAGES_COLLECTION = "seo-pages";
+  Seo.PAGE_KEYS.forEach(function (key) {
+    var Page = pagePreview(key);
+    var Other = key === "blog" ? PostPreview : null;
+    CMS.registerPreviewTemplate(key, createClass({
+      render: function () {
+        var c = this.props.collection;
+        if (c && c.get("name") === PAGES_COLLECTION) return h(Page, this.props);
+        return Other ? h(Other, this.props) : null;
+      },
+    }));
+  });
+  CMS.registerPreviewTemplate("seo-redirects", createClass({
+    render: function () {
+      var e = this.props.entry;
+      var from = String(e.getIn(["data", "from"]) || "");
+      var to = String(e.getIn(["data", "to"]) || "");
+      var shownFrom = from.trim() ? Seo.normaliseFrom(from) : "/old-page/";
+      var shownTo = to.trim() ? Seo.normaliseTarget(to) || to : "/new-page/";
+      return h("div", { className: "seo-preview" },
+        h("h2", null, "Redirect"),
+        h("p", { className: "redirect-row" }, shownFrom + "  \u2192  " + shownTo),
+        from.trim() && to.trim() ? problems(Seo.redirectRowIssues(from, to)) : h("p", { className: "hint" }, "Fill in both addresses to check them."),
+        h("p", { className: "hint" }, "Chains, loops and clashes with live pages are checked when the site builds; see lidr.io/admin/seo/.")
+      );
+    },
+  }));
 })();

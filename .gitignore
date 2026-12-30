@@ -52,3 +52,4 @@ next-env.d.ts
 /public/images/blog/
 /public/admin/config.yml
 /public/admin/fonts/
+/public/admin/seo-lib.js

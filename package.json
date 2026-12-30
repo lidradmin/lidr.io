@@ -19,6 +19,7 @@
     "capture": "node scripts/capture/capture.mjs",
     "test:visual": "npm run build:fixtures && playwright test tests/visual --project=chromium",
     "test:a11y": "npm run build:fixtures && playwright test tests/a11y.spec.ts tests/functional.spec.ts tests/blog.spec.ts --project=chromium",
+    "test:admin": "npm run build:fixtures && playwright test tests/admin-preview.spec.ts --project=chromium",
     "test:lighthouse": "npm run build:fixtures && lhci autorun",
     "typecheck:blog-mcp": "tsc -p workers/blog-mcp"
   },
@@ -42,6 +43,7 @@
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
     "exif-reader": "^2.0.3",

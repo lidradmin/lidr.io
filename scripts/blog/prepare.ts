@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { build as esbuild } from "esbuild";
 import { stringify as stringifyYaml } from "yaml";
 import { staleUpdatedProblems } from "./changes";
 import { buildCmsConfig, DEFAULT_CMS_OPTIONS } from "./cms-config";
@@ -86,6 +87,19 @@ async function main() {
     for (const f of ["Amenti-Medium.woff2", "Montserrat-Variable-latin.woff2"]) {
       copyFileSync(join(cwd, "app", "fonts", f), join(adminDir, "fonts", f));
     }
+    // SEO rules and checks for the editor preview (window.LidrSeo), so the preview and the
+    // build can never disagree. A failure here is a code bug, so let it throw.
+    await esbuild({
+      entryPoints: [join(cwd, "lib/seo/browser.ts")],
+      bundle: true,
+      format: "iife",
+      globalName: "LidrSeo",
+      platform: "browser",
+      target: "es2019",
+      minify: true,
+      outfile: join(adminDir, "seo-lib.js"),
+      logLevel: "warning",
+    });
   }
 
   if (reportPath) {
