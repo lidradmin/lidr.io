@@ -1,6 +1,6 @@
 // lib/seo/validate.test.ts
 import { describe, expect, test } from "vitest";
-import { normaliseTarget, parseVerification, profileOk, validateAuthors, validateSeo, type SeoContext } from "./validate";
+import { normaliseFrom, normaliseTarget, parseVerification, profileOk, redirectRowIssues, validateAuthors, validateSeo, type SeoContext } from "./validate";
 import { EMPTY_SEO_CONTENT, type SeoContent } from "./types";
 
 const ctx: SeoContext = {
@@ -39,6 +39,18 @@ describe("pages", () => {
     expect(valid.pages.about?.shareImage).toBeUndefined();
     expect(issues[0].target.field).toBe("shareImageAlt");
   });
+  test("share image must be uploaded to the SEO images folder", () => {
+    const { valid, issues } = run({ pages: { about: { shareImage: "/images/blog/posts/team.jpg", shareImageAlt: "The team on site" } } });
+    expect(valid.pages.about).toBeUndefined();
+    expect(issues[0]).toMatchObject({ severity: "error", target: { field: "shareImage" } });
+    expect(issues[0].message).toContain("isn't an uploaded photo");
+  });
+  test("share image alt text over the limit drops the image", () => {
+    const { valid, issues } = run({ pages: { about: { shareImage: "/images/blog/seo/team.jpg", shareImageAlt: "x".repeat(201) } } });
+    expect(valid.pages.about).toBeUndefined();
+    expect(issues[0]).toMatchObject({ severity: "error", target: { field: "shareImageAlt" } });
+    expect(issues[0].message).toContain("200 characters");
+  });
 });
 
 describe("redirects", () => {
@@ -69,19 +81,60 @@ describe("redirects", () => {
     expect(valid.redirects.map((x) => x.id)).toEqual(["a"]);
     expect(issues[0].target.entry).toBe("b");
   });
-  test("chains are rejected with the direct target suggested", () => {
-    const { valid, issues } = run({ redirects: [r("a", "/one/", "/two/"), r("b", "/two/", "/features/")] });
-    expect(valid.redirects.map((x) => x.id)).toEqual(["b"]);
-    expect(issues[0].message).toContain("Point this redirect straight to /features/");
+  test("chains are kept, sent straight to the final address, with a warning", () => {
+    const { valid, issues } = run({ redirects: [r("a", "/one/", "/two/"), r("b", "/two/", "/three/"), r("c", "/three/", "/features/")] });
+    expect(valid.redirects).toEqual([r("a", "/one/", "/features/"), r("b", "/two/", "/features/"), r("c", "/three/", "/features/")]);
+    expect(issues.map((i) => [i.severity, i.target.entry, i.target.field])).toEqual([
+      ["warning", "a", "to"],
+      ["warning", "b", "to"],
+    ]);
+    expect(issues[0].message).toContain("/two/ itself redirects to /features/, so this now goes straight to /features/. Change the new address to /features/ to tidy this up.");
   });
-  test("chains through a retired post are rejected too", () => {
-    const { issues } = run({ redirects: [r("a", "/one/", "/blog/old-post/")] });
-    expect(issues[0].message).toContain("/blog/snagging-photos/");
+  test("chains through a retired post are kept, sent to the retired post's target", () => {
+    const { valid, issues } = run({ redirects: [r("a", "/one/", "/blog/old-post/")] });
+    expect(valid.redirects).toEqual([r("a", "/one/", "/blog/snagging-photos/")]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ severity: "warning", target: { entry: "a", field: "to" } });
+    expect(issues[0].message).toContain("/blog/old-post/ itself redirects to /blog/snagging-photos/");
   });
-  test("loops are rejected", () => {
-    const { valid, issues } = run({ redirects: [r("a", "/one/", "/two/"), r("b", "/two/", "/one/")] });
+  test("loops, and redirects leading into them, are rejected", () => {
+    const { valid, issues } = run({ redirects: [r("a", "/one/", "/two/"), r("b", "/two/", "/one/"), r("c", "/zero/", "/one/")] });
     expect(valid.redirects).toEqual([]);
-    expect(issues.every((i) => i.message.includes("loop"))).toBe(true);
+    expect(issues.map((i) => [i.severity, i.target.entry])).toEqual([
+      ["error", "a"],
+      ["error", "b"],
+      ["error", "c"],
+    ]);
+    expect(issues[0].message).toContain("is part of a redirect loop");
+    expect(issues[1].message).toContain("is part of a redirect loop");
+    expect(issues[2].message).toContain("leads into a redirect loop");
+  });
+  test("numbered blog list pages count as pages for the new address", () => {
+    expect(run({ redirects: [r("a", "/one/", "/blog/page/2/")] }).issues).toEqual([]);
+  });
+  test("old addresses are normalised like new ones", () => {
+    const { valid, issues } = run({ redirects: [r("a", "https://lidr.io/old-a", "/features/"), r("b", "https://www.lidr.io/old-b/", "/features/"), r("c", "/old-c", "/features/")] });
+    expect(issues).toEqual([]);
+    expect(valid.redirects.map((x) => x.from)).toEqual(["/old-a/", "/old-b/", "/old-c/"]);
+  });
+  test("a normalised old address still counts for duplicates", () => {
+    const { valid, issues } = run({ redirects: [r("a", "/x/", "/about/"), r("b", "https://lidr.io/x", "/features/")] });
+    expect(valid.redirects.map((x) => x.id)).toEqual(["a"]);
+    expect(issues[0].target.entry).toBe("b");
+  });
+  test("old address messages say what's wrong", () => {
+    expect(redirectRowIssues("/Old-Page/", "/features/")[0]).toMatchObject({ field: "from", message: expect.stringContaining("must be lowercase") });
+    expect(redirectRowIssues("https://lidr.io/Old", "/features/")[0].message).toContain("must be lowercase");
+    expect(redirectRowIssues("https://example.com/old/", "/features/")[0].message).toContain("must be a lidr.io address like /old-page/");
+    expect(redirectRowIssues("/old page/", "/features/")[0].message).toContain("must be a lidr.io address like /old-page/");
+    expect(redirectRowIssues("https://www.lidr.io/old", "/old/")).toEqual([{ field: "to", message: "A redirect can't point to itself." }]);
+    expect(normaliseFrom(" https://lidr.io/Old ")).toBe("/Old/");
+  });
+  test("a note over the limit is dropped with a warning; the redirect stays", () => {
+    const { valid, issues } = run({ redirects: [{ ...r("a", "/one/", "/features/"), note: "n".repeat(201) }] });
+    expect(valid.redirects).toEqual([r("a", "/one/", "/features/")]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ severity: "warning", target: { entry: "a", field: "note" } });
   });
   test("a target that isn't a page is a warning and the redirect is kept", () => {
     const { valid, issues } = run({ redirects: [r("a", "/one/", "/nowhere/")] });
@@ -95,6 +148,7 @@ describe("site", () => {
     expect(parseVerification("google", '<meta name="google-site-verification" content="abcdefghijklmnopqrstuvwxyz12" />')).toBe("abcdefghijklmnopqrstuvwxyz12");
     expect(parseVerification("bing", "0123456789ABCDEF0123456789ABCDEF")).toBe("0123456789ABCDEF0123456789ABCDEF");
     expect(parseVerification("bing", "nope")).toBeNull();
+    expect(parseVerification("google", "google-site-verification=abcdefghijklmnopqrstuvwxyz12")).toBe("abcdefghijklmnopqrstuvwxyz12");
   });
   test("profiles must be https on the right site", () => {
     expect(profileOk("linkedin", "https://www.linkedin.com/company/lidr-io")).toBe(true);
@@ -105,6 +159,17 @@ describe("site", () => {
     const { valid, issues } = run({ site: { aiCrawlers: "maybe" as "allow", verification: { google: "bad" }, profiles: { facebook: "https://facebook.com/lidr.io" } } });
     expect(valid.site).toEqual({ profiles: { facebook: "https://facebook.com/lidr.io" } });
     expect(issues).toHaveLength(2);
+  });
+  test("profile links are stored percent-encoded; messages name the site", () => {
+    const { valid, issues } = run({ site: { profiles: { linkedin: "https://www.linkedin.com/company/x</script><script>alert(1)</script>", facebook: "https://evil.com/" } } });
+    expect(valid.site.profiles?.linkedin).toBe("https://www.linkedin.com/company/x%3C/script%3E%3Cscript%3Ealert(1)%3C/script%3E");
+    expect(valid.site.profiles?.linkedin).not.toContain("<");
+    expect(issues[0].message).toContain("The Facebook profile");
+  });
+  test("default share image alt text over the limit drops the image", () => {
+    const { valid, issues } = run({ site: { defaultShareImage: "/images/blog/seo/x.jpg", defaultShareImageAlt: "x".repeat(201) } });
+    expect(valid.site).toEqual({});
+    expect(issues[0].target.field).toBe("defaultShareImageAlt");
   });
   test("normaliseTarget", () => {
     expect(normaliseTarget("/features")).toBe("/features/");
@@ -123,5 +188,14 @@ describe("authors", () => {
     ]);
     expect(valid).toEqual([{ slug: "eoin", name: "Eoin" }]);
     expect(issues).toHaveLength(4);
+  });
+  test("LinkedIn links are stored percent-encoded; long photo alt text hides the photo", () => {
+    const { valid, issues } = validateAuthors([
+      { slug: "eoin", name: "Eoin", linkedin: "https://www.linkedin.com/in/x</script><script>alert(1)</script>", photo: "/images/blog/authors/eoin.jpg", photoAlt: "x".repeat(201) },
+    ]);
+    expect(valid[0].linkedin).not.toContain("<");
+    expect(valid[0].linkedin).toBe(new URL("https://www.linkedin.com/in/x</script><script>alert(1)</script>").href);
+    expect(valid[0].photo).toBeUndefined();
+    expect(issues.map((i) => i.target.field)).toEqual(["eoin.photoAlt"]);
   });
 });

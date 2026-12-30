@@ -53,6 +53,7 @@ export const PROFILE_HOSTS = {
   instagram: ["instagram.com", "www.instagram.com"],
 } as const;
 export type ProfileKey = keyof typeof PROFILE_HOSTS;
+export const PROFILE_LABELS: Record<ProfileKey, string> = { linkedin: "LinkedIn", x: "X", facebook: "Facebook", instagram: "Instagram" };
 
 export const SEO_RULES = {
   title: { min: 15, max: 60 },
@@ -76,4 +77,6 @@ export const SEO_RULES = {
 } as const;
 
 export const displayedTitle = (title: string, isHome: boolean) => (isHome ? title : `${title}${TITLE_SUFFIX}`);
-export const charCount = (s: string) => [...s].length;
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+/** Characters as people see them (grapheme clusters); code points where Intl.Segmenter is missing. */
+export const charCount = (s: string) => (segmenter ? Array.from(segmenter.segment(s)).length : [...s].length);
