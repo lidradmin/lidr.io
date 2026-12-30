@@ -359,3 +359,154 @@ describe("seo tools", () => {
     expect(r.text).toContain("live page");
   });
 });
+
+describe("post SEO and moves", () => {
+  beforeEach(() => gh.files.set("authors.yml", "authors:\n  - slug: eoin\n    name: Eoin Smith\n"));
+  const post = () => gh.files.get(`posts/${SLUG}.md`) as string;
+
+  test("publish_post accepts a known author and rejects an unknown one", async () => {
+    expect((await call("publish_post", { ...DRAFT, author: "eoin" })).isError).toBeFalsy();
+    expect(gh.files.get(`posts/${SLUG}.md`)).toContain("author: eoin");
+    const bad = await call("publish_post", { ...DRAFT, slug: "other-post", author: "nobody" });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toMatch(/author list/);
+    expect((await call("check_post", { ...DRAFT, author: "nobody" })).text).toMatch(/would NOT publish/);
+  });
+
+  test("get_blog_context lists authors", async () => {
+    const r = await call("get_blog_context");
+    expect(r.text).toContain("Eoin Smith (eoin)");
+    expect((r.structured as { authors: unknown[] }).authors).toEqual([{ slug: "eoin", name: "Eoin Smith" }]);
+  });
+
+  test("update_post_seo sets author and hide-from-Google without touching the text", async () => {
+    await call("publish_post", DRAFT);
+    const r = await call("update_post_seo", { slug: SLUG, author: "eoin", noindex: true });
+    expect(r.isError).toBeFalsy();
+    const raw = post();
+    expect(raw).toContain("author: eoin");
+    expect(raw).toContain("noindex: true");
+    expect(raw).toContain(BODY.split("\n")[0]);
+    expect(gh.commits.at(-1)!.message).toBe(`Update SEO for blog post "${SLUG}"`);
+    expect((await call("update_post_seo", { slug: SLUG, noindex: true })).text).toMatch(/Nothing to change/);
+    expect((await call("update_post_seo", { slug: SLUG, author: "nobody" })).isError).toBe(true);
+    // Clearing removes the keys; a later publish_post update keeps what update_post_seo set.
+    await call("update_post_seo", { slug: SLUG, noindex: false });
+    expect(post()).not.toContain("noindex");
+    await call("publish_post", { ...DRAFT, update: true, body: `${BODY}\n\nMore.` });
+    expect(post()).toContain("author: eoin");
+  });
+
+  test("update_post_seo keeps the text byte-for-byte, comments, key order, BOM and Windows line endings", async () => {
+    const body = "\r\nIntro with trailing spaces   \r\n\r\n---\r\n\r\n## After a rule\r\n\r\nText.\r\n\r\n";
+    const raw = `\uFEFF---\r\n# kept comment\r\ntitle: Odd post title here\r\ndate: 2026-11-01\r\ntags: [reporting]\r\ndraft: false\r\n--- ${body}`;
+    gh.files.set("posts/odd.md", raw);
+    const r = await call("update_post_seo", { slug: "https://lidr.io/blog/odd/", noindex: true });
+    expect(r.isError).toBeFalsy();
+    const out = gh.files.get("posts/odd.md") as string;
+    expect(out.startsWith("\uFEFF---\r\n# kept comment\r\ntitle: Odd post title here\r\ndate: 2026-11-01\r\ntags: [reporting]\r\ndraft: false\r\nnoindex: true\r\n---")).toBe(true);
+    expect(out.endsWith(`---${body}`)).toBe(true);
+    expect(out.replace(/\r\n/g, "")).not.toMatch(/\n/);
+    const parsed = parsePostFile(out);
+    expect(parsed.ok && parsed.data.noindex).toBe(true);
+  });
+
+  test("update_post_seo share image must be uploaded, described and short enough", async () => {
+    await call("publish_post", DRAFT);
+    const img = `/images/blog/${SLUG}/share.jpg`;
+    expect((await call("update_post_seo", { slug: SLUG, shareImage: img, shareImageAlt: "Site photo" })).text).toMatch(/hasn't been uploaded/);
+    expect((await call("update_post_seo", { slug: SLUG, shareImage: "https://evil.example/x.jpg", shareImageAlt: "x" })).isError).toBe(true);
+    gh.files.set(`images/${SLUG}/share.jpg`, new Uint8Array([1]));
+    expect((await call("update_post_seo", { slug: SLUG, shareImage: img })).text).toMatch(/needs shareImageAlt/);
+    expect((await call("update_post_seo", { slug: SLUG, shareImage: img, shareImageAlt: "x".repeat(201) })).text).toMatch(/under 200/);
+    const n = gh.commits.length;
+    expect((await call("update_post_seo", { slug: SLUG, shareImage: img, shareImageAlt: "Site photo" })).isError).toBeFalsy();
+    expect(gh.commits).toHaveLength(n + 1);
+    expect(post()).toContain(`shareImage: ${img}`);
+    await call("update_post_seo", { slug: SLUG, shareImage: "" });
+    expect(post()).not.toContain("shareImage");
+  });
+
+  test("update_post_seo refuses a moved (retired) post and a missing one", async () => {
+    gh.files.set("posts/gone.md", "---\ntitle: Gone post title\ndate: 2026-11-01\nredirectTo: /blog/elsewhere/\n---\nText\n");
+    const r = await call("update_post_seo", { slug: "gone", noindex: true });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/has moved to https:\/\/lidr.io\/blog\/elsewhere\//);
+    expect((await call("update_post_seo", { slug: "missing", noindex: true })).isError).toBe(true);
+    expect(gh.commits).toHaveLength(0);
+  });
+
+  test("move_post writes the new post and a retire record in one commit", async () => {
+    await call("publish_post", DRAFT);
+    const original = post();
+    const n = gh.commits.length;
+    const r = await call("move_post", { slug: SLUG, new_slug: "snagging-photos" });
+    expect(r.isError).toBeFalsy();
+    expect(gh.commits).toHaveLength(n + 1);
+    expect(gh.files.get("posts/snagging-photos.md")).toBe(original);
+    expect(gh.files.get("posts/snagging-photos.md")).toContain("title: Snagging photos");
+    const retired = gh.files.get(`posts/${SLUG}.md`) as string;
+    expect(parsePostFile(retired)).toMatchObject({ ok: true, data: expect.objectContaining({ redirectTo: "/blog/snagging-photos/" }) });
+    expect(retired.endsWith(original.slice(original.indexOf("\n---\n")))).toBe(true);
+    // The site treats it as a redirect only, with no problems to nag about.
+    const parsed = parsePostFile(retired);
+    if (!parsed.ok) throw new Error("unreadable");
+    const { validatePost } = await import("../../../lib/blog/validate");
+    const v = validatePost({ slug: SLUG, data: parsed.data, body: parsed.body, plainText: parsed.body, tags: new Map() });
+    expect(v).toMatchObject({ problems: [], meta: { redirectTo: "/blog/snagging-photos/" } });
+  });
+
+  test("move_post refuses an existing target, even a retired one", async () => {
+    await call("publish_post", DRAFT);
+    await call("publish_post", { ...DRAFT, slug: "taken" });
+    expect((await call("move_post", { slug: SLUG, new_slug: "taken" })).isError).toBe(true);
+    gh.files.set("posts/old-name.md", "---\ntitle: Old name here\ndate: 2026-11-01\nredirectTo: /blog/somewhere/\n---\nText\n");
+    const r = await call("move_post", { slug: SLUG, new_slug: "old-name" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/already taken/);
+  });
+
+  test("move_post refuses bad and reserved addresses, hidden, missing and already-moved posts", async () => {
+    await call("publish_post", DRAFT);
+    const n = gh.commits.length;
+    expect((await call("move_post", { slug: SLUG, new_slug: "Bad Name" })).isError).toBe(true);
+    expect((await call("move_post", { slug: SLUG, new_slug: "seo" })).text).toMatch(/reserved/);
+    expect((await call("move_post", { slug: SLUG, new_slug: SLUG })).isError).toBe(true);
+    expect((await call("move_post", { slug: "missing", new_slug: "new-one" })).isError).toBe(true);
+    gh.files.set("posts/hidden.md", "---\ntitle: Hidden post title\ndate: 2026-11-01\ndraft: true\n---\nText\n");
+    expect((await call("move_post", { slug: "hidden", new_slug: "new-one" })).text).toMatch(/hidden/);
+    gh.files.set("posts/gone.md", "---\ntitle: Gone post title\ndate: 2026-11-01\nredirectTo: /blog/elsewhere/\n---\nText\n");
+    expect((await call("move_post", { slug: "gone", new_slug: "new-one" })).text).toMatch(/already moved/);
+    expect(gh.commits).toHaveLength(n);
+  });
+
+  test("move_post refuses a move that would loop through an SEO redirect from the new address", async () => {
+    await call("publish_post", DRAFT);
+    gh.files.set("seo/redirects/blog-new-one.yml", `from: /blog/new-one/\nto: /blog/${SLUG}/\n`);
+    const n = gh.commits.length;
+    const r = await call("move_post", { slug: SLUG, new_slug: "new-one" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/Not moved/);
+    expect(gh.commits).toHaveLength(n);
+  });
+
+  test("move_post says when SEO redirects to the old address become chains", async () => {
+    await call("publish_post", DRAFT);
+    gh.files.set("seo/redirects/old-link.yml", `from: /old-link/\nto: /blog/${SLUG}/\n`);
+    const r = await call("move_post", { slug: SLUG, new_slug: "new-one" });
+    expect(r.isError).toBeFalsy();
+    expect(r.text).toMatch(/manage_redirects/);
+    expect(r.text).toContain("/old-link/");
+    expect((r.structured as { warnings: string[] }).warnings.join(" ")).toContain("/blog/new-one/");
+  });
+
+  test("a moved post's photos (still in the old folder) count as uploaded", async () => {
+    const photo = `/images/blog/${SLUG}/rebar.jpg`;
+    gh.files.set(`images/${SLUG}/rebar.jpg`, new Uint8Array([1]));
+    const body = `${BODY}\n\n![Rebar cage](${photo})`;
+    expect((await call("publish_post", { ...DRAFT, body, cover: photo, coverAlt: "Rebar cage" })).isError).toBeFalsy();
+    expect((await call("move_post", { slug: SLUG, new_slug: "new-one" })).isError).toBeFalsy();
+    const r = await call("check_post", { ...DRAFT, slug: "new-one", body, cover: photo, coverAlt: "Rebar cage" });
+    expect(r.structured).toMatchObject({ exists: true, warnings: [] });
+  });
+});

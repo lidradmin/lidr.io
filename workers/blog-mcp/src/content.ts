@@ -15,6 +15,8 @@ export type Draft = {
   cover?: string;
   coverAlt?: string;
   draft?: boolean;
+  /** Author web-address part from authors.yml. */
+  author?: string;
 };
 
 export const imagePublicPath = (slug: string, file: string) => `/images/blog/${slug}/${file}`;
@@ -57,6 +59,7 @@ export function buildPostFile(d: Draft, extra: Record<string, unknown> = {}): st
   };
   if (d.updated) data.updated = d.updated;
   data.tags = d.tags;
+  if (d.author) data.author = d.author;
   if (d.cover) data.cover = d.cover;
   if (d.cover && d.coverAlt) data.coverAlt = d.coverAlt;
   data.draft = !!d.draft;
@@ -68,11 +71,13 @@ export function buildPostFile(d: Draft, extra: Record<string, unknown> = {}): st
 /**
  * Runs the site's own rules on a draft. `hard` problems stop the post going
  * live; `soft` ones are warnings. `knownImages` holds the public paths of
- * photos uploaded for this post (pending or already in the repo).
+ * photos uploaded for this post (pending or already in the repo). `authors`
+ * (when given) is the author list: an unknown author is blocking here so
+ * Claude fixes it (the site build only warns and drops the byline).
  */
 export async function checkDraft(
   d: Draft,
-  ctx: { slug: string; tags: Map<string, TagDef>; knownImages: Set<string> },
+  ctx: { slug: string; tags: Map<string, TagDef>; knownImages: Set<string>; authors?: Set<string> },
 ): Promise<{ hard: Problem[]; soft: Problem[] }> {
   const problems: Problem[] = [];
   const parsed = parsePostFile(buildPostFile(d));
@@ -82,6 +87,9 @@ export async function checkDraft(
     const plainText = markdownToPlainText(parsed.body);
     const v = validatePost({ slug: ctx.slug, data: parsed.data, body: parsed.body, plainText, tags: ctx.tags });
     problems.push(...v.problems);
+    if (d.author && ctx.authors && !ctx.authors.has(d.author)) {
+      problems.push({ level: "hard", field: "author", message: `"${d.author}" isn't in the author list. Use one from get_blog_context.` });
+    }
     if (v.meta) {
       const images: ImageManifest = {};
       for (const src of ctx.knownImages) images[src] = { src, srcset: src, width: 1600, height: 1000 };

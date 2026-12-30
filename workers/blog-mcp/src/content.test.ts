@@ -115,3 +115,17 @@ describe("checkDraft", () => {
     expect(r.soft.map((p) => p.field)).toContain("coverAlt");
   });
 });
+
+describe("authors", () => {
+  test("buildPostFile writes the author after the topics", () => {
+    const f = buildPostFile({ ...GOOD, author: "eoin" });
+    expect(f).toMatch(/tags:\n  - site-photos\nauthor: eoin\n/);
+    expect(buildPostFile(GOOD)).not.toContain("author");
+  });
+  test("an author not in the list is blocking; a listed one is fine; no list means no check", async () => {
+    const authors = new Set(["eoin"]);
+    expect((await checkDraft({ ...GOOD, author: "nobody" }, { ...ctx(), authors })).hard.map((p) => p.field)).toEqual(["author"]);
+    expect(await checkDraft({ ...GOOD, author: "eoin" }, { ...ctx(), authors })).toEqual({ hard: [], soft: [] });
+    expect((await checkDraft({ ...GOOD, author: "nobody" }, ctx())).hard).toEqual([]);
+  });
+});

@@ -1,11 +1,12 @@
-import { isMap, isNode, isScalar, isSeq, parse as parseYaml, parseDocument, stringify, type Document, type YAMLMap } from "yaml";
+import { isMap, isNode, isScalar, isSeq, parseDocument, stringify, type Document, type YAMLMap } from "yaml";
+import { markdownToPlainText } from "../../../lib/blog/markdown";
 import { RULES } from "../../../lib/blog/rules";
-import type { Problem } from "../../../lib/blog/types";
-import { parsePostFile, parseTags } from "../../../lib/blog/validate";
+import type { Problem, TagDef } from "../../../lib/blog/types";
+import { parsePostFile, parseTags, validatePost } from "../../../lib/blog/validate";
 import { parseSeoFiles } from "../../../lib/seo/parse";
-import { AI_BOTS, PAGE_KEYS, PAGE_LABELS, PAGE_PATHS, PROFILE_HOSTS, type PageKey } from "../../../lib/seo/rules";
+import { AI_BOTS, charCount, PAGE_KEYS, PAGE_LABELS, PAGE_PATHS, PROFILE_HOSTS, RESERVED_POST_SLUGS, SEO_RULES, type PageKey } from "../../../lib/seo/rules";
 import type { SeoIssue } from "../../../lib/seo/types";
-import { normaliseFrom, normaliseTarget } from "../../../lib/seo/validate";
+import { normaliseFrom, normaliseTarget, validateAuthors, validateSeo } from "../../../lib/seo/validate";
 import {
   buildPostFile,
   checkDraft,
@@ -41,7 +42,8 @@ export type ToolsCtx = {
 };
 
 export const RATE_LIMIT_PER_HOUR = 20;
-const KEEP_KEYS = ["canonical", "redirectTo"]; // editor-only settings preserved on update
+// Settings publish_post doesn't take (or takes optionally) that survive an update.
+const KEEP_KEYS = ["canonical", "redirectTo", "author", "shareImage", "shareImageAlt", "noindex"];
 
 class InputError extends Error {}
 
@@ -69,13 +71,14 @@ const draftProps = {
   cover: { type: "string", description: "Optional cover photo path returned by start_photo_upload." },
   coverAlt: { type: "string", description: "What the cover photo shows (required if there's a cover)." },
   slug: { type: "string", description: "Optional web-address part. Defaults to one made from the title. Use the existing one to update a post." },
+  author: { type: "string", description: "Optional author web-address part from get_blog_context, e.g. eoin. Leave out to keep a post's current author." },
 };
 
 export const TOOL_DEFS: ToolDef[] = [
   {
     name: "get_blog_context",
     title: "Get blog topics and posts",
-    description: "Lists the blog's topics, its existing posts (including hidden ones) and the writing limits. Call this first.",
+    description: "Lists the blog's topics, authors, its existing posts (including hidden ones) and the writing limits. Call this first.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
@@ -132,6 +135,41 @@ export const TOOL_DEFS: ToolDef[] = [
     description: "Takes a post off lidr.io by turning on 'Hide this post'. Nothing is deleted; publishing it again with update: true brings it back.",
     inputSchema: { type: "object", properties: { slug: { type: "string" } }, required: ["slug"], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+  },
+  {
+    name: "update_post_seo",
+    title: "Update a post's SEO",
+    description:
+      "Sets a post's author, share image (the picture shown when the post is shared on social media or in messages) or hide-from-Google switch, without touching its text or other settings. Empty string clears the author or share image. The share image must already be uploaded (start_photo_upload, kind cover) and needs shareImageAlt.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "The post's web-address part, e.g. snagging-photos" },
+        author: { type: "string", description: "Author web-address part from get_blog_context, or \"\" for no author." },
+        shareImage: { type: "string", description: "Path of an uploaded photo, e.g. /images/blog/snagging-photos/share.jpg, or \"\" for the automatic share image." },
+        shareImageAlt: { type: "string", description: `What the share image shows, up to ${SEO_RULES.altMax} characters.` },
+        noindex: { type: "boolean", description: "true hides the post from Google (it stays on lidr.io); false shows it again." },
+      },
+      required: ["slug"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  },
+  {
+    name: "move_post",
+    title: "Change a post's web address",
+    description:
+      "Moves a live post to a new web address in one save. The old address keeps working: it sends readers and Google to the new one. Photos stay where they are. Refuses if the new address is taken (or used to be), reserved, or not lowercase words joined by hyphens, or if the post is hidden or already moved.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "The post's current web-address part, e.g. snagging-photos" },
+        new_slug: { type: "string", description: "The new web-address part, e.g. snagging-photo-checklist" },
+      },
+      required: ["slug", "new_slug"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   {
     name: "get_seo",
@@ -274,6 +312,66 @@ const bool = (args: Record<string, unknown>, k: string): boolean | undefined => 
   return v;
 };
 
+/** A post's web-address part from a slug or a full lidr.io/blog/… address. */
+const slugArg = (args: Record<string, unknown>, k: string) => str(args, k).trim().replace(/^.*\/blog\//, "").replace(/\/+$/, "");
+
+/** Optional text that may be "" (clear): undefined when not given. */
+const optText = (args: Record<string, unknown>, k: string): string | undefined => {
+  const v = args[k];
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== "string") throw new InputError(`"${k}" must be text.`);
+  return v.trim();
+};
+
+type OpenPost = { doc: Document; map: YAMLMap; save: (doc: Document) => string };
+
+/**
+ * Opens a post's settings block for editing. It is split exactly the way the
+ * site's parser splits it (lib/blog/validate.ts); everything after the closing
+ * --- (the text) is kept byte-for-byte, and a byte order mark and Windows line
+ * endings are kept too. null if there's no readable settings block.
+ */
+function openPost(raw: string): OpenPost | null {
+  const bom = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const text = raw.slice(bom.length);
+  const eol = /\r\n|\n/.exec(text)?.[0] ?? "\n";
+  const re = /\r\n|\n/g;
+  let start = 0;
+  let fmStart = -1;
+  let fmEnd = -1;
+  let closeEnd = -1;
+  for (let i = 0; ; i++) {
+    const m = re.exec(text);
+    const end = m ? m.index : text.length;
+    const line = text.slice(start, end);
+    if (i === 0) {
+      if (line.trimEnd() !== "---") return null;
+      fmStart = m ? re.lastIndex : text.length;
+    } else if (line.trimEnd() === "---") {
+      fmEnd = start;
+      closeEnd = end;
+      break;
+    }
+    if (!m) break;
+    start = re.lastIndex;
+  }
+  if (closeEnd === -1) return null;
+  const fm = text.slice(fmStart, fmEnd).replace(/\r\n/g, "\n").replace(/\n$/, "");
+  const doc = parseDocument(fm, { uniqueKeys: true });
+  if (doc.errors.length || !isMap(doc.contents)) return null;
+  const rest = text.slice(closeEnd);
+  return { doc, map: doc.contents, save: (d) => `${bom}---${eol}${d.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n/g, eol)}---${rest}` };
+}
+
+/** Problems the site's own rules find in a post file. */
+function postProblems(raw: string, slug: string, tags: Map<string, TagDef>): Problem[] {
+  const p = parsePostFile(raw);
+  if (!p.ok) return [p.problem];
+  return validatePost({ slug, data: p.data, body: p.body, plainText: markdownToPlainText(p.body), tags }).problems;
+}
+
+const IMAGE_PATH = /^\/images\/blog\/([a-z0-9-]+)\/([^/]+)$/;
+
 /** A redirect file name made from its old address, the way the editor makes it. */
 const redirectId = (from: string) => from.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "redirect";
 
@@ -299,6 +397,7 @@ function readDraft(args: Record<string, unknown>): Draft {
     body: str(args, "body"),
     cover: str(args, "cover", false) || undefined,
     coverAlt: str(args, "coverAlt", false).trim() || undefined,
+    author: str(args, "author", false).trim() || undefined,
   };
 }
 
@@ -357,10 +456,26 @@ export function createTools(ctx: ToolsCtx): Tools {
     return found;
   }
 
+  /**
+   * Photos the draft may use: pending uploads for this post, and photos in the
+   * repo under this post's folder or any other folder the draft points at (a
+   * moved post's photos stay in its old folder).
+   */
   async function knownImages(d: Draft, slug: string): Promise<Set<string>> {
     const pending = await pendingPhotos(d, slug);
-    const inRepo = await gh.listDir(repo, `images/${slug}`);
-    return new Set([...pending.map((p) => p.path), ...inRepo.map((f) => imagePublicPath(slug, f))]);
+    const folders = new Set([slug]);
+    for (const m of `${d.cover ?? ""}\n${d.body}`.matchAll(/\/images\/blog\/([a-z0-9-]+)\//g)) if (folders.size < 20) folders.add(m[1]);
+    const known = new Set(pending.map((p) => p.path));
+    for (const folder of folders) for (const f of await gh.listDir(repo, `images/${folder}`)) known.add(imagePublicPath(folder, f));
+    return known;
+  }
+
+  /** Valid authors from authors.yml (slug → name), checked the way the site build checks them. */
+  async function loadAuthors(): Promise<Map<string, string>> {
+    const raw = await gh.readFile(repo, "authors.yml");
+    if (raw === null) return new Map();
+    const { valid } = validateAuthors(parseSeoFiles({ "authors.yml": raw }).content.authors);
+    return new Map(valid.map((a) => [a.slug, a.name]));
   }
 
   async function rateLimit() {
@@ -391,14 +506,17 @@ export function createTools(ctx: ToolsCtx): Tools {
           hidden: p.data.draft === true,
         });
       }
+      const authors = [...(await loadAuthors())].map(([slug, name]) => ({ slug, name }));
       const structured = {
         topics: [...tags.values()].map((t) => ({ slug: t.slug, name: t.name, description: t.description })),
+        authors,
         posts,
         rules: { title: RULES.title, description: RULES.description, topics: RULES.tags, headings: "## and ### only", words: "700–1,400" },
         facts: [`${site}/features/`, `${site}/pricing/`],
       };
       const text = [
         `Topics: ${structured.topics.map((t) => `${t.name} (${t.slug})`).join(", ") || "none yet"}`,
+        `Authors: ${authors.map((a) => `${a.name} (${a.slug})`).join(", ") || "none yet (add them in lidr.io/admin, Settings → Authors)"}`,
         `Posts (${posts.length}):`,
         ...posts.map((p) => `- ${p.title} — ${p.url}${p.hidden ? " [hidden]" : ""} [${p.topics.join(", ")}]`),
         `Facts about Lidr: ${structured.facts.join(" and ")}`,
@@ -410,7 +528,7 @@ export function createTools(ctx: ToolsCtx): Tools {
       const d = readDraft(args);
       const slug = resolveSlug(args, d.title);
       const exists = (await gh.readFile(repo, postRepoPath(slug))) !== null;
-      const { hard, soft } = await checkDraft(d, { slug, tags: await loadTags(), knownImages: await knownImages(d, slug) });
+      const { hard, soft } = await checkDraft(d, { slug, tags: await loadTags(), knownImages: await knownImages(d, slug), authors: new Set((await loadAuthors()).keys()) });
       const url = `${site}/blog/${slug}/`;
       const text = [
         `Address: ${url}${exists ? " (a post already exists here: publishing needs update: true and will replace it)" : ""}`,
@@ -465,7 +583,7 @@ export function createTools(ctx: ToolsCtx): Tools {
       }
       d.draft = false;
 
-      const { hard, soft } = await checkDraft(d, { slug, tags: await loadTags(), knownImages: await knownImages(d, slug) });
+      const { hard, soft } = await checkDraft(d, { slug, tags: await loadTags(), knownImages: await knownImages(d, slug), authors: new Set((await loadAuthors()).keys()) });
       if (hard.length) return { text: `Not published. ${describeProblems(hard, soft)}`, isError: true };
 
       await rateLimit();
@@ -506,6 +624,11 @@ export function createTools(ctx: ToolsCtx): Tools {
         date: dateStr(d.date),
         updated: dateStr(d.updated),
         hidden: d.draft === true,
+        author: d.author ? String(d.author) : undefined,
+        shareImage: d.shareImage ? String(d.shareImage) : undefined,
+        shareImageAlt: d.shareImageAlt ? String(d.shareImageAlt) : undefined,
+        hiddenFromGoogle: d.noindex === true,
+        movedTo: typeof d.redirectTo === "string" && d.redirectTo ? d.redirectTo : undefined,
         body: p.body.trim(),
       };
       const text = [
@@ -513,6 +636,10 @@ export function createTools(ctx: ToolsCtx): Tools {
         `description: ${post.description}`,
         `tags: ${JSON.stringify(post.tags)}`,
         post.cover ? `cover: ${post.cover} (coverAlt: ${JSON.stringify(post.coverAlt ?? "")})` : "cover: none",
+        `author: ${post.author ?? "none"}`,
+        post.shareImage ? `share image: ${post.shareImage} (shareImageAlt: ${JSON.stringify(post.shareImageAlt ?? "")})` : "share image: automatic",
+        ...(post.hiddenFromGoogle ? ["hidden from Google"] : []),
+        ...(post.movedTo ? [`moved to ${site}${post.movedTo} (this address redirects there)`] : []),
         "",
         "Markdown text:",
         post.body,
@@ -525,20 +652,148 @@ export function createTools(ctx: ToolsCtx): Tools {
       if (!isValidSlug(slug)) throw new InputError(`"${slug}" isn't a post address.`);
       const raw = await gh.readFile(repo, postRepoPath(slug));
       if (raw === null) return { text: `There's no post at ${site}/blog/${slug}/.`, isError: true };
-      // Split exactly the way the site's parser does (lib/blog/validate.ts).
-      const lines = raw.replace(/^\uFEFF/, "").split(/\r\n|\n/);
-      const close = lines.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
-      const unreadable = { text: "That post's settings block can't be read, so it wasn't changed. Hide it in lidr.io/admin instead.", isError: true };
-      if (lines[0].trimEnd() !== "---" || close === -1) return unreadable;
-      const fm = lines.slice(1, close).join("\n");
-      const rest = lines.slice(close + 1).join("\n");
-      const doc = parseDocument(fm);
-      if (doc.errors.length || typeof parseYaml(fm) !== "object") return unreadable;
+      const post = openPost(raw);
+      if (!post) return { text: "That post's settings block can't be read, so it wasn't changed. Hide it in lidr.io/admin instead.", isError: true };
+      const { doc } = post;
       if (doc.get("draft") === true) return { text: `${site}/blog/${slug}/ is already hidden.` };
       doc.set("draft", true);
       await rateLimit();
-      const { sha } = await gh.commit(repo, [{ path: postRepoPath(slug), content: `---\n${doc.toString({ lineWidth: 0 })}---\n${rest}` }], `Hide blog post "${slug}"`);
+      const { sha } = await gh.commit(repo, [{ path: postRepoPath(slug), content: post.save(doc) }], `Hide blog post "${slug}"`);
       return { text: `Hidden: ${site}/blog/${slug}/ will disappear from lidr.io in about 3 minutes. Nothing was deleted.`, structured: { slug, commit: sha } };
+    },
+
+    async update_post_seo(args) {
+      const slug = slugArg(args, "slug");
+      if (!isValidSlug(slug)) throw new InputError(`"${slug}" isn't a post address.`);
+      const author = optText(args, "author");
+      const shareImage = optText(args, "shareImage");
+      const shareImageAlt = optText(args, "shareImageAlt");
+      const noindex = bool(args, "noindex");
+      if (author === undefined && shareImage === undefined && shareImageAlt === undefined && noindex === undefined) {
+        throw new InputError('Give "author", "shareImage" (with "shareImageAlt") and/or "noindex" to change.');
+      }
+      if (shareImageAlt && charCount(shareImageAlt) > SEO_RULES.altMax) {
+        throw new InputError(`Keep the share image description under ${SEO_RULES.altMax} characters (it's ${charCount(shareImageAlt)}).`);
+      }
+      const raw = await gh.readFile(repo, postRepoPath(slug));
+      if (raw === null) return { text: `There's no post at ${site}/blog/${slug}/.`, isError: true };
+      const parsed = parsePostFile(raw);
+      const post = parsed.ok ? openPost(raw) : null;
+      if (!parsed.ok || !post) return { text: "That post's settings block can't be read, so it wasn't changed. Open it in lidr.io/admin instead.", isError: true };
+      const movedTo = parsed.data.redirectTo;
+      if (typeof movedTo === "string" && movedTo) {
+        return { text: `${site}/blog/${slug}/ has moved to ${site}${movedTo}, so it has no SEO settings of its own. Change the post at its new address instead.`, isError: true };
+      }
+      const { doc, map } = post;
+      const before = JSON.stringify(doc.toJS());
+
+      if (author !== undefined) {
+        if (author) {
+          if (!(await loadAuthors()).has(author)) throw new InputError(`"${author}" isn't in the author list. Use one from get_blog_context.`);
+          doc.set("author", author);
+        } else removeKey(map, "author", doc);
+      }
+      if (shareImage !== undefined) {
+        if (shareImage) doc.set("shareImage", shareImage);
+        else {
+          removeKey(map, "shareImage", doc);
+          if (shareImageAlt === undefined) removeKey(map, "shareImageAlt", doc);
+        }
+      }
+      if (shareImageAlt !== undefined) {
+        if (shareImageAlt) doc.set("shareImageAlt", shareImageAlt);
+        else removeKey(map, "shareImageAlt", doc);
+      }
+      if (noindex !== undefined) {
+        if (noindex) doc.set("noindex", true);
+        else removeKey(map, "noindex", doc);
+      }
+
+      // A new share image must be a photo uploaded to the blog: in the repo, or waiting from start_photo_upload.
+      let pending: Awaited<ReturnType<typeof pendingPhotos>> = [];
+      if (shareImage) {
+        const m = IMAGE_PATH.exec(shareImage);
+        if (!m) throw new InputError(`The share image must be a photo uploaded for the blog, e.g. ${imagePublicPath(slug, "share.jpg")}. Upload it with start_photo_upload (kind "cover") first.`);
+        pending = await pendingPhotos({ title: "", description: "", tags: [], body: "", cover: shareImage }, slug);
+        if (!pending.length && !(await gh.listDir(repo, `images/${m[1]}`)).includes(m[2])) {
+          throw new InputError(`${shareImage} hasn't been uploaded. Upload it with start_photo_upload (kind "cover") first, then use the path it returns.`);
+        }
+      }
+      const img = doc.get("shareImage");
+      const alt = doc.get("shareImageAlt");
+      if (img && !alt) throw new InputError("A share image needs shareImageAlt (what the photo shows).");
+
+      if (JSON.stringify(doc.toJS()) === before) return { text: `Nothing to change: ${site}/blog/${slug}/ already has those settings.`, structured: { slug } };
+      const content = post.save(doc);
+
+      // The site's own rules: refuse anything that would newly stop the post going live.
+      const tags = await loadTags();
+      const was = postProblems(raw, slug, tags);
+      const now = postProblems(content, slug, tags);
+      const isNew = (p: Problem) => !was.some((w) => w.level === p.level && w.message === p.message);
+      const blocking = now.filter((p) => p.level === "hard" && isNew(p));
+      if (blocking.length) return { text: `Not saved. ${describeProblems(blocking, [])}`, isError: true };
+      const warnings = now.filter((p) => p.level !== "hard" && isNew(p));
+
+      await rateLimit();
+      const files: FileChange[] = [
+        { path: postRepoPath(slug), content },
+        ...pending.map((p) => ({ path: imageRepoPath(slug, p.file), content: new Uint8Array(p.bytes) })),
+      ];
+      const { sha } = await gh.commit(repo, files, `Update SEO for blog post "${slug}"`);
+      for (const p of pending) await kv.delete(p.key);
+      const hidden = parsed.data.draft === true;
+      const text = [
+        `Saved. ${site}/blog/${slug}/ updates on lidr.io in about 3 minutes.${hidden ? " The post is hidden, so this shows once it's published again." : ""}`,
+        warnings.length ? describeProblems([], warnings) : "",
+      ].filter(Boolean).join("\n");
+      return { text, structured: { slug, commit: sha, warnings: warnings.map((p) => p.message) } };
+    },
+
+    async move_post(args) {
+      const slug = slugArg(args, "slug");
+      const to = slugArg(args, "new_slug");
+      if (!isValidSlug(slug) || !isValidSlug(to)) throw new InputError("Both addresses must be lowercase words joined by hyphens, e.g. snagging-photos.");
+      if (slug === to) throw new InputError("The new address is the same as the old one.");
+      if (RESERVED_POST_SLUGS.includes(to)) throw new InputError(`${site}/blog/${to}/ is reserved for site settings. Pick another address.`);
+      const raw = await gh.readFile(repo, postRepoPath(slug));
+      if (raw === null) return { text: `There's no post at ${site}/blog/${slug}/.`, isError: true };
+      const p = parsePostFile(raw);
+      const post = p.ok ? openPost(raw) : null;
+      if (!p.ok || !post) return { text: "That post's settings block can't be read, so it wasn't moved. Open it in lidr.io/admin instead.", isError: true };
+      if (typeof p.data.redirectTo === "string" && p.data.redirectTo) return { text: `${site}/blog/${slug}/ has already moved to ${site}${p.data.redirectTo}.`, isError: true };
+      if (p.data.draft === true) return { text: `${site}/blog/${slug}/ is hidden. Only a live post can be moved: publish it first, or publish it under the new address instead.`, isError: true };
+      if ((await gh.readFile(repo, postRepoPath(to))) !== null) {
+        return { text: `${site}/blog/${to}/ is already taken (or used to be: old addresses of moved posts keep redirecting). Pick another address.`, isError: true };
+      }
+
+      // The old file becomes the blog's retire record: same settings and text, plus where it went.
+      const { doc } = post;
+      doc.set("redirectTo", `/blog/${to}/`);
+      const retired = post.save(doc);
+
+      // Check the redirects as they'll be after the move (refuses e.g. an SEO redirect from the new address, which would loop).
+      const s = await loadSeo(gh, repo);
+      const ctx2 = {
+        ...s.ctx,
+        postSlugs: [...s.ctx.postSlugs.filter((x) => x !== slug), to],
+        retired: [...s.ctx.retired, { from: `/blog/${slug}/`, to: `/blog/${to}/` }],
+      };
+      const reparsed = parseSeoFiles(s.files);
+      const after = [...reparsed.issues, ...validateSeo(reparsed.content, ctx2).issues];
+      const errors = newIssues(s.issues, after, "error");
+      if (errors.length) return { text: `Not moved. ${errors.map((e) => e.message).join(" ")} Fix that with manage_redirects first.`, isError: true };
+      const chains = newIssues(s.issues, after, "warning");
+
+      await rateLimit();
+      const { sha } = await gh.commit(repo, [{ path: postRepoPath(to), content: raw }, { path: postRepoPath(slug), content: retired }], `Move blog post "${slug}" to "${to}"`);
+      const canonical = typeof p.data.canonical === "string" && /\/blog\/([^/?#]+)\/?(?:[?#].*)?$/.exec(p.data.canonical)?.[1] === slug ? p.data.canonical : "";
+      const text = [
+        `Moved: ${site}/blog/${to}/ is live in about 3 minutes, and ${site}/blog/${slug}/ will send readers and Google there. Photos stay where they are.`,
+        chains.length ? ["Redirects that pointed at the old address now pass through it. The site sends them straight to the new address, but tidy them with manage_redirects (should fix):", ...chains.map((w) => `- ${w.message}`)].join("\n") : "",
+        canonical ? `The post's canonical setting still points at the old address (${canonical}). Ask a developer or change it in lidr.io/admin.` : "",
+      ].filter(Boolean).join("\n");
+      return { text, structured: { from: slug, to, commit: sha, warnings: chains.map((w) => w.message) } };
     },
 
     async get_seo() {
