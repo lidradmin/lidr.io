@@ -12,7 +12,8 @@ const mcpHandler = {
   async fetch(req: Request, env: Env, ctx: ExecutionContext & { props: Props }): Promise<Response> {
     const props = ctx.props;
     const tools = createTools({
-      gh: new GitHub(props.token),
+      // Blob texts are cached in KV by content hash, so repeat reads cost no GitHub subrequests.
+      gh: new GitHub(props.token, fetch, env.OAUTH_KV),
       kv: env.OAUTH_KV,
       user: { id: props.id, login: props.login },
       repo: env.REPO,

@@ -13,12 +13,17 @@ const base = () =>
     ["seo/redirects/old.yml", "from: /old/\nto: /features/\n"],
     ["seo/site.yml", "verification:\n  google: abcdefghijklmnopqrstuvwxyz12\n"],
   ]);
+/** In-memory repo that records how it was read (sha = "sha:" + path). */
 const repo = (files: Map<string, string>) => ({
-  async readFile(_r: string, p: string) {
-    return files.get(p) ?? null;
+  treeCalls: 0,
+  blobReads: [] as string[][],
+  async listTree() {
+    this.treeCalls++;
+    return [...files.keys()].map((path) => ({ path, sha: `sha:${path}` }));
   },
-  async listDir(_r: string, p: string) {
-    return [...files.keys()].filter((k) => k.startsWith(`${p}/`) && !k.slice(p.length + 1).includes("/")).map((k) => k.slice(p.length + 1));
+  async readBlobs(_r: string, list: { path: string; sha: string }[]) {
+    this.blobReads.push(list.map((f) => f.path));
+    return Object.fromEntries(list.map((f) => [f.path, files.get(f.sha.slice(4))!]));
   },
 });
 
@@ -34,6 +39,30 @@ describe("loadSeo", () => {
     expect(s.ctx.routes).toContain("/pricing/");
     expect(Object.keys(s.files).sort()).toEqual(["seo/pages/pricing.yml", "seo/redirects/old.yml", "seo/site.yml"]);
     expect(s.issues).toEqual([]);
+  });
+
+  test("lists the repo once and reads only the files it needs, in one batch", async () => {
+    const files = base();
+    files.set("images/a-post/cover.jpg", "binary");
+    files.set("posts/notes.txt", "not a post");
+    files.set("posts/sub/nested.md", "---\ntitle: Nested\n---\n");
+    files.set("seo/pages/readme.txt", "not yaml");
+    files.set("README.md", "readme");
+    const gh = repo(files);
+    await loadSeo(gh, "r");
+    expect(gh.treeCalls).toBe(1);
+    expect(gh.blobReads).toHaveLength(1);
+    expect(gh.blobReads[0].sort()).toEqual(
+      ["posts/a-post.md", "posts/broken.md", "posts/hidden.md", "posts/retired.md", "seo/pages/pricing.yml", "seo/redirects/old.yml", "seo/site.yml", "tags.yml"].sort(),
+    );
+  });
+
+  test("a read that runs out of budget fails the whole load", async () => {
+    const gh = repo(base());
+    gh.readBlobs = async () => {
+      throw new Error("The blog has more files than the connector can read in one go. Nothing was changed.");
+    };
+    await expect(loadSeo(gh, "r")).rejects.toThrow(/Nothing was changed/);
   });
 
   test("an empty repo loads with no content and no issues", async () => {

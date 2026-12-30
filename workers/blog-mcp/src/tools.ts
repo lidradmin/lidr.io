@@ -19,7 +19,7 @@ import {
   today,
   type Draft,
 } from "./content";
-import type { FileChange } from "./github";
+import type { FileChange, TreeFile } from "./github";
 import type { ToolDef, ToolResult, Tools } from "./mcp";
 import { applyChange, loadSeo, newIssues, type LoadedSeo } from "./seo";
 import { MAX_ALT, photoKey, signUploadToken, UPLOAD_LINK_TTL_MS, type KV } from "./upload";
@@ -28,6 +28,8 @@ import { MAX_ALT, photoKey, signUploadToken, UPLOAD_LINK_TTL_MS, type KV } from 
 export type Repo = {
   readFile(repo: string, path: string): Promise<string | null>;
   listDir(repo: string, path: string): Promise<string[]>;
+  listTree(repo: string): Promise<TreeFile[]>;
+  readBlobs(repo: string, files: TreeFile[]): Promise<Record<string, string>>;
   commit(repo: string, files: FileChange[], message: string): Promise<{ sha: string }>;
 };
 
@@ -472,7 +474,11 @@ export function createTools(ctx: ToolsCtx): Tools {
     const folders = new Set([slug]);
     for (const m of `${d.cover ?? ""}\n${d.body}`.matchAll(/\/images\/blog\/([a-z0-9-]+)\//g)) if (folders.size < 20) folders.add(m[1]);
     const known = new Set(pending.map((p) => p.path));
-    for (const folder of folders) for (const f of await gh.listDir(repo, `images/${folder}`)) known.add(imagePublicPath(folder, f));
+    // One listing of the whole repo instead of one request per folder.
+    for (const { path } of await gh.listTree(repo)) {
+      const m = /^images\/([^/]+)\/([^/]+)$/.exec(path);
+      if (m && folders.has(m[1])) known.add(imagePublicPath(m[1], m[2]));
+    }
     return known;
   }
 
@@ -500,14 +506,16 @@ export function createTools(ctx: ToolsCtx): Tools {
   const handlers: Record<string, (args: Record<string, unknown>) => Promise<ToolResult>> = {
     async get_blog_context() {
       const tags = await loadTags();
-      const files = (await gh.listDir(repo, "posts")).filter((f) => f.endsWith(".md")).slice(0, 200);
+      // One listing plus one batched read (see BLOB_FETCH_BUDGET in github.ts), not a request per post.
+      const files = (await gh.listTree(repo)).filter((f) => /^posts\/[^/]+\.md$/.test(f.path)).sort((a, b) => a.path.localeCompare(b.path)).slice(0, 200);
+      const texts = await gh.readBlobs(repo, files);
       const posts = [];
       for (const f of files) {
-        const raw = await gh.readFile(repo, `posts/${f}`);
+        const raw = texts[f.path];
         if (!raw) continue;
         const p = parsePostFile(raw);
         if (!p.ok) continue;
-        const slug = f.replace(/\.md$/, "");
+        const slug = f.path.slice("posts/".length).replace(/\.md$/, "");
         posts.push({
           slug,
           url: `${site}/blog/${slug}/`,

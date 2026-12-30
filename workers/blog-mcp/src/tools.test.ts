@@ -12,12 +12,32 @@ const TAGS = `tags:\n  - slug: site-photos\n    name: Site photos\n    descripti
 class FakeRepo implements Repo {
   files = new Map<string, string | Uint8Array>([["tags.yml", TAGS]]);
   commits: { files: FileChange[]; message: string }[] = [];
+  /** Every read, as "readFile path", "listDir path", "listTree" or "readBlobs n". */
+  reads: string[] = [];
+  /** Makes readBlobs fail like GitHub's client does when a read can't finish. */
+  failReads = false;
   async readFile(_r: string, path: string) {
+    this.reads.push(`readFile ${path}`);
     const f = this.files.get(path);
     return typeof f === "string" ? f : null;
   }
   async listDir(_r: string, path: string) {
+    this.reads.push(`listDir ${path}`);
     return [...this.files.keys()].filter((k) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes("/")).map((k) => k.slice(path.length + 1));
+  }
+  async listTree() {
+    this.reads.push("listTree");
+    return [...this.files.keys()].sort().map((path) => ({ path, sha: `sha:${path}` }));
+  }
+  async readBlobs(_r: string, list: { path: string; sha: string }[]) {
+    this.reads.push(`readBlobs ${list.length}`);
+    if (this.failReads) throw new Error("The blog has more files than the connector can read in one go. Nothing was changed. Try again.");
+    return Object.fromEntries(
+      list.map((f) => {
+        const v = this.files.get(f.sha.slice(4))!;
+        return [f.path, typeof v === "string" ? v : new TextDecoder().decode(v)];
+      }),
+    );
   }
   async commit(_r: string, files: FileChange[], message: string) {
     this.commits.push({ files, message });
@@ -508,6 +528,49 @@ describe("post SEO and moves", () => {
     expect((await call("move_post", { slug: SLUG, new_slug: "new-one" })).isError).toBeFalsy();
     const r = await call("check_post", { ...DRAFT, slug: "new-one", body, cover: photo, coverAlt: "Rebar cage" });
     expect(r.structured).toMatchObject({ exists: true, warnings: [] });
+  });
+});
+
+describe("subrequest budget", () => {
+  test("get_blog_context reads every post in one batch, not one request per post", async () => {
+    for (let i = 0; i < 12; i++) gh.files.set(`posts/p${i}.md`, `---\ntitle: Post ${i} title here\n---\nText\n`);
+    gh.files.set("images/p1/a.jpg", new Uint8Array([1]));
+    const r = await call("get_blog_context");
+    expect((r.structured as { posts: unknown[] }).posts).toHaveLength(12);
+    expect(gh.reads.filter((x) => x.startsWith("readFile posts/"))).toEqual([]);
+    expect(gh.reads.filter((x) => x === "listTree")).toHaveLength(1);
+    expect(gh.reads).toContain("readBlobs 12");
+  });
+
+  test("photos in several folders are checked with one listing", async () => {
+    const folders = ["a-one", "b-two", "c-three"];
+    for (const f of folders) gh.files.set(`images/${f}/p.jpg`, new Uint8Array([1]));
+    const body = `${BODY}\n\n${folders.map((f) => `![Photo](/images/blog/${f}/p.jpg)`).join("\n\n")}`;
+    const r = await call("check_post", { ...DRAFT, body });
+    expect(r.text).not.toMatch(/hasn't been uploaded|not uploaded/i);
+    expect(gh.reads.filter((x) => x.startsWith("listDir"))).toEqual([]);
+    expect(gh.reads.filter((x) => x === "listTree")).toHaveLength(1);
+  });
+
+  test("no SEO tool saves after a read that couldn't finish", async () => {
+    await call("publish_post", DRAFT);
+    const n = gh.commits.length;
+    gh.failReads = true;
+    // mcp.ts turns a thrown error into an error result with its message.
+    const tryCall = (name: string, args: Record<string, unknown> = {}) => call(name, args).catch((e: Error) => ({ isError: true, text: e.message }));
+    const results = [
+      await tryCall("manage_redirects", { add: [{ from: "/old/", to: "/features/" }] }),
+      await tryCall("update_page_seo", { page: "pricing", title: "Pricing for construction teams" }),
+      await tryCall("update_site_seo", { aiCrawlers: "block" }),
+      await tryCall("move_post", { slug: SLUG, new_slug: "snagging-photos" }),
+      await tryCall("get_seo"),
+      await tryCall("seo_check"),
+    ];
+    for (const r of results) {
+      expect(r.isError).toBe(true);
+      expect(r.text).toMatch(/Nothing was changed/);
+    }
+    expect(gh.commits).toHaveLength(n);
   });
 });
 

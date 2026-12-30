@@ -4,9 +4,15 @@ import { ROUTES } from "../../../lib/seo/routes.generated";
 import type { SeoContent, SeoIssue } from "../../../lib/seo/types";
 import { validateSeo, type SeoContext } from "../../../lib/seo/validate";
 
-type ReadRepo = { readFile(repo: string, path: string): Promise<string | null>; listDir(repo: string, path: string): Promise<string[]> };
+type ReadRepo = {
+  listTree(repo: string): Promise<{ path: string; sha: string }[]>;
+  readBlobs(repo: string, files: { path: string; sha: string }[]): Promise<Record<string, string>>;
+};
 
 export type LoadedSeo = { files: Record<string, string>; content: SeoContent; ctx: SeoContext; issues: SeoIssue[] };
+
+const SEO_FILE = /^(seo\/site\.yml|authors\.yml|seo\/(pages|redirects)\/[^/]+\.ya?ml)$/;
+const POST_FILE = /^posts\/[^/]+\.md$/;
 
 /**
  * Reads the SEO files and the facts needed to validate them, the way the site
@@ -14,23 +20,24 @@ export type LoadedSeo = { files: Record<string, string>; content: SeoContent; ct
  * hand-written public/_redirects) isn't visible here, so the build re-checks
  * those addresses; and a post counts as live when its settings parse and it
  * isn't hidden (the build also drops posts with other hard problems).
+ *
+ * GitHub requests: one tree listing, plus one per needed file (SEO files,
+ * tags.yml, every post: a post's draft/redirectTo is only in its text) that
+ * isn't in the blob cache yet. See BLOB_FETCH_BUDGET in github.ts. The read is
+ * all or nothing: if it can't finish, this throws and nothing is saved.
  */
 export async function loadSeo(gh: ReadRepo, repo: string): Promise<LoadedSeo> {
+  const tree = await gh.listTree(repo);
+  const needed = tree.filter((f) => SEO_FILE.test(f.path) || POST_FILE.test(f.path) || f.path === "tags.yml");
+  const texts = await gh.readBlobs(repo, needed);
   const files: Record<string, string> = {};
-  const read = async (p: string) => {
-    const t = await gh.readFile(repo, p);
-    if (t !== null) files[p] = t;
-  };
-  await read("seo/site.yml");
-  await read("authors.yml");
-  for (const f of await gh.listDir(repo, "seo/pages")) if (/\.ya?ml$/.test(f)) await read(`seo/pages/${f}`);
-  for (const f of await gh.listDir(repo, "seo/redirects")) if (/\.ya?ml$/.test(f)) await read(`seo/redirects/${f}`);
-  const tags = parseTags((await gh.readFile(repo, "tags.yml")) ?? "").tags;
+  for (const p of Object.keys(texts).filter((x) => SEO_FILE.test(x)).sort()) files[p] = texts[p];
+  const tags = parseTags(texts["tags.yml"] ?? "").tags;
   const postSlugs: string[] = [];
   const retired: { from: string; to: string }[] = [];
-  for (const f of (await gh.listDir(repo, "posts")).filter((x) => x.endsWith(".md")).sort()) {
-    const slug = f.replace(/\.md$/, "");
-    const raw = await gh.readFile(repo, `posts/${f}`);
+  for (const path of Object.keys(texts).filter((p) => POST_FILE.test(p)).sort()) {
+    const slug = path.slice("posts/".length).replace(/\.md$/, "");
+    const raw = texts[path];
     const p = raw ? parsePostFile(raw) : null;
     if (!p?.ok) continue;
     if (typeof p.data.redirectTo === "string" && p.data.redirectTo) retired.push({ from: `/blog/${slug}/`, to: p.data.redirectTo });
