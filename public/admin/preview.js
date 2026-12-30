@@ -47,6 +47,18 @@
       h("p", { className: "serp-desc" }, description || "Google will pick text from the page.")
     );
   }
+  // The author's name and role for the byline, from what the Author field
+  // (a relation to Settings → Authors) hands the preview: Decap passes the
+  // whole authors file as metadata under fieldsMetaData.author.settings.<slug>.
+  // Not known yet (or no author) → null, and the preview shows no byline.
+  function authorFor(fieldsMetaData, slug) {
+    if (!slug || !fieldsMetaData || !fieldsMetaData.getIn) return null;
+    var file = fieldsMetaData.getIn(["author", "settings", slug]);
+    var list = file && file.get && file.get("authors");
+    if (!list || !list.find) return null;
+    var a = list.find(function (x) { return x && x.get && x.get("slug") === slug; });
+    return a && a.get("name") ? { name: a.get("name"), role: a.get("role") || "" } : null;
+  }
   function problems(list) {
     return list.length
       ? h("ul", { className: "problems" }, list.map(function (p, i) { return h("li", { key: i }, p.message); }))
@@ -74,6 +86,7 @@
       var cover = get("cover");
       var coverUrl = cover ? localSrc(this.props.getAsset, cover) || String(this.props.getAsset(cover) || "") : null;
       var updated = get("updated");
+      var author = authorFor(this.props.fieldsMetaData, get("author"));
       return h(
         "article",
         { className: "post", ref: this.setRoot },
@@ -88,6 +101,8 @@
         h("p", { className: "crumb" }, "Blog"),
         h("h1", { className: "title" }, get("title") || "Untitled post"),
         h("div", { className: "bar" }),
+        // Same text as the live page (components/Blog/PostArticle.tsx).
+        author ? h("p", { className: "byline" }, "By " + author.name + (author.role ? ", " + author.role : "")) : null,
         h("p", { className: "meta" }, formatDate(get("date")), updated ? h("span", null, "Updated " + formatDate(updated)) : null),
         coverUrl ? h("img", { className: "cover", src: coverUrl, alt: get("coverAlt") || "" }) : null,
         h("div", { className: "prose" }, this.props.widgetFor("body"))
@@ -108,10 +123,12 @@
         var e = this.props.entry;
         var get = function (k) { var v = e.getIn(["data", k]); return v === undefined || v === null || v === "" ? undefined : v; };
         var o = { title: get("title"), description: get("description"), shareImage: get("shareImage"), shareImageAlt: get("shareImageAlt"), noindex: get("noindex") === true };
-        var shown = o.title ? Seo.displayedTitle(o.title, key === "home") : "(current title)";
+        // Empty fields keep the page's current text, so show that (as Google shows it).
+        var current = Seo.currentGoogleText(key);
+        var shown = o.title ? Seo.displayedTitle(o.title, key === "home") : current.title;
         return h("div", { className: "seo-preview" },
           h("h2", null, "How " + Seo.PAGE_LABELS[key] + " looks in Google"),
-          googleCard(shown, Seo.PAGE_PATHS[key], o.description),
+          googleCard(shown, Seo.PAGE_PATHS[key], o.description || current.description),
           o.title ? count(Seo.charCount(shown)) : null,
           o.noindex ? h("p", { className: "notice" }, "Hidden from Google: this page won't appear in search results.") : null,
           problems(Seo.pageFieldIssues(key, o))

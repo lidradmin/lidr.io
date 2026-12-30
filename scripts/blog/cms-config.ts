@@ -64,7 +64,8 @@ const REDIRECT_FROM_PATTERN: [string, string] = [
   `^\\s*${LIDR_HOST}${SYSTEM}(?:/[a-z0-9-]+)+/?\\s*$`,
   "Use a lowercase lidr.io address like /old-page/ (not /admin/, /images/, /blog/tag/ or /blog/page/)",
 ];
-const REDIRECT_TO_PATTERN: [string, string] = [`^\\s*${LIDR_HOST}(?:/[a-z0-9-]+)*/?\\s*$`, "Use a lowercase lidr.io address like /features/"];
+// (?=\S): blank or spaces-only isn't an address (everything after it is optional).
+const REDIRECT_TO_PATTERN: [string, string] = [`^\\s*(?=\\S)${LIDR_HOST}(?:/[a-z0-9-]+)*/?\\s*$`, "Use a lowercase lidr.io address like /features/"];
 
 const dateField = (name: string, label: string, required: boolean, hint?: string) => ({
   name,
@@ -232,7 +233,7 @@ export function buildCmsConfig(o: CmsOptions = DEFAULT_CMS_OPTIONS) {
                     hint: "Used in the topic page's address. Never change it once posts use the topic.",
                   },
                   { name: "description", label: "Intro text on the topic page", widget: "text", required: false },
-                  { name: "seoTitle", label: "Google title", widget: "string", required: false, pattern: titlePattern(false), hint: "Leave empty to use '<Name>: Blog'." },
+                  { name: "seoTitle", label: "Google title", widget: "string", required: false, pattern: titlePattern(false), hint: "Leave empty to use '<Name>: Blog | Lidr.io'." },
                   { name: "seoDescription", label: "Google description", widget: "text", required: false, pattern: descriptionPattern(), hint: "The grey text under the link in Google. Leave empty to use the intro text." },
                   { name: "noindex", label: "Hide this topic page from Google", widget: "boolean", default: false, required: false, hint: "Useful while a topic has only one post." },
                 ],

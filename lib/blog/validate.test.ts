@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { excerpt, parsePostFile, parseTags, validatePost } from "./validate";
 import type { TagDef } from "./types";
+import { SEO_RULES } from "../seo/rules";
 
 const TAGS = new Map<string, TagDef>([
   ["site-photos", { slug: "site-photos", name: "Site photos", description: "d" }],
@@ -142,6 +143,13 @@ describe("validatePost — SEO fields", () => {
     expect(r.meta?.shareImage).toBeUndefined();
     expect(r.meta?.shareImageAlt).toBeUndefined();
     expect(r.problems).toContainEqual(expect.objectContaining({ level: "soft", field: "shareImageAlt" }));
+  });
+  test("share image alt over the limit drops the share image with a soft problem", () => {
+    const r = run({ ...GOOD, shareImage: "/images/blog/x/share.jpg", shareImageAlt: "x".repeat(SEO_RULES.altMax + 1) });
+    expect(r.meta?.shareImage).toBeUndefined();
+    expect(r.meta?.shareImageAlt).toBeUndefined();
+    expect(r.problems).toContainEqual({ level: "soft", field: "shareImageAlt", message: `The share image description (alt text) is over ${SEO_RULES.altMax} characters, so the automatic share image is used. Shorten it.` });
+    expect(run({ ...GOOD, shareImage: "/images/blog/x/share.jpg", shareImageAlt: "x".repeat(SEO_RULES.altMax) }).meta?.shareImage).toBe("/images/blog/x/share.jpg");
   });
   test("share image alt without an image is not kept", () => {
     expect(run({ ...GOOD, shareImageAlt: "Site" }).meta?.shareImageAlt).toBeUndefined();

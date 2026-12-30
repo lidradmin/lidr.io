@@ -210,6 +210,9 @@ export function validatePost(input: {
   if (shareImage && !shareImageAlt) {
     p.push(soft("shareImageAlt", "The share image has no description (alt text), so the automatic share image is used. Describe what the photo shows."));
     shareImage = undefined;
+  } else if (shareImage && shareImageAlt && charCount(shareImageAlt) > SEO_RULES.altMax) {
+    p.push(soft("shareImageAlt", `The share image description (alt text) is over ${SEO_RULES.altMax} characters, so the automatic share image is used. Shorten it.`));
+    shareImage = undefined;
   }
   const noindex = data.noindex === true;
 

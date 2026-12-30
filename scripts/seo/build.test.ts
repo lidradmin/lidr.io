@@ -134,6 +134,12 @@ describe("loading from a content checkout", () => {
     expect(reservedRedirects(join(tmpdir(), "does-not-exist-xyz", "_redirects"))).toEqual([]);
   });
 
+  test("reservedRedirects: splat and placeholder rules reserve their prefix (trailing *)", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "seo-redir-")), "_redirects");
+    writeFileSync(file, "/old/*  /new/:splat  301\n/news/:slug/  /blog/:slug/  301\n/legacy*  /  301\n/exact  /  301\n");
+    expect(reservedRedirects(file)).toEqual(["/old/*", "/news/*", "/legacy*", "/exact/"]);
+  });
+
   test("no drift → no problem", () => {
     const dir = mkContent();
     mkdirSync(join(dir, "seo"));

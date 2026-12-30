@@ -83,6 +83,15 @@ describe("redirects", () => {
     expect(issues[0]).toMatchObject({ severity: "error", target: { entry: "a", field: "from" } });
     expect(issues[0].message).toContain("/sign-up/ is already redirected by the site itself, so this redirect would never be used. It was ignored.");
   });
+  test("a reserved entry ending in * reserves every address starting with it", () => {
+    const { valid, issues } = validateSeo(
+      { ...EMPTY_SEO_CONTENT, redirects: [r("a", "/old/", "/features/"), r("b", "/old/deep/page", "/features/"), r("c", "/older/", "/features/")] },
+      { ...ctx, reserved: ["/old/*"] },
+    );
+    expect(valid.redirects.map((x) => x.id)).toEqual(["c"]);
+    expect(issues.map((i) => i.target.entry)).toEqual(["a", "b"]);
+    expect(issues[1].message).toContain("/old/deep/page/ is already redirected by the site itself, so this redirect would never be used. It was ignored.");
+  });
   test("duplicates keep the first by id", () => {
     const { valid, issues } = run({ redirects: [r("b", "/x/", "/about/"), r("a", "/x/", "/features/")] });
     expect(valid.redirects.map((x) => x.id)).toEqual(["a"]);

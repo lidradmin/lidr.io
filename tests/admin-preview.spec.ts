@@ -108,6 +108,27 @@ test("SEO: Pages → Pricing shows the Google card, the count and title problems
   await shot(page, "03-seo-page-pricing-too-long");
 });
 
+test("SEO: Pages → About (no file yet) shows the current text and saves a new title", async ({ page }) => {
+  await openEditor(page, "/collections/seo-pages/entries/about");
+  const p = preview(page);
+  await expect(p.locator(".seo-preview h2")).toHaveText("How About looks in Google");
+  // Empty fields keep the live text, so the card shows it as Google does.
+  await expect(p.locator(".serp-title")).toHaveText("About | Lidr.io");
+  await expect(p.locator(".serp-desc")).toContainText("Built by builders");
+  await shot(page, "02b-seo-page-about-current-text");
+  await page.getByLabel("Google title").fill("About the Lidr team");
+  await expect(p.locator(".serp-title")).toHaveText("About the Lidr team | Lidr.io");
+  await expect(p.locator(".ok")).toHaveText("No problems found.");
+  await page.getByRole("button", { name: "Publish" }).click();
+  await page.getByText("Publish now").click();
+  await expect(page.getByText("Entry saved")).toBeVisible();
+  // The test backend keeps the repo in window.repoFiles: the new file is there.
+  const saved = await page.evaluate(() => (window as unknown as { repoFiles: { seo: { pages: Record<string, { content: string }> } } }).repoFiles.seo.pages["about.yml"]?.content);
+  expect(saved).toContain("title: About the Lidr team");
+  await expect(page.getByLabel("Google title")).toHaveValue("About the Lidr team");
+  await expect(p.locator(".serp-title")).toHaveText("About the Lidr team | Lidr.io");
+});
+
 test("SEO: Pages → Blog home uses the page preview, not the post preview", async ({ page }) => {
   await openEditor(page, "/collections/seo-pages/entries/blog");
   const p = preview(page);
@@ -132,9 +153,9 @@ test("SEO: Site settings opens with its values", async ({ page }) => {
 
 test("Settings → Authors lists the author", async ({ page }) => {
   await openEditor(page, "/collections/settings/entries/authors");
-  await expect(page.getByText("1 authors")).toBeVisible();
   // Open the first author so its fields show (the list's own Expand button comes first).
   await page.getByRole("button", { name: "Expand" }).last().click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Eoin Smith");
   await expect(page.getByLabel("Role")).toHaveValue("Site manager");
   await shot(page, "06-settings-authors");
 });
@@ -148,6 +169,8 @@ test("blog post preview still renders, with its Google card (name clash regressi
   await expect(p.locator(".serp-title")).toHaveText("Photo reports that hold up in a dispute | Lidr.io");
   await expect(p.locator(".serp-url")).toHaveText("lidr.io › blog › photo-reports-that-hold-up");
   await expect(p.getByText("Hidden from Google: the post stays on the blog")).toBeVisible();
+  // Byline as on the live page, from Settings → Authors.
+  await expect(p.locator(".byline")).toHaveText("By Eoin Smith, Site manager");
   const hide = page.getByRole("switch", { name: "Hide from Google (optional)" });
   await hide.scrollIntoViewIfNeeded();
   await expect(hide).toBeChecked();

@@ -9,7 +9,7 @@ export type SeoContext = {
   topicSlugs: readonly string[];
   /** Redirects created by retired blog posts (`redirectTo`). */
   retired: readonly { from: string; to: string }[];
-  /** Old addresses the site's own public/_redirects already handles (normalised, trailing slash). Those rules win, so an SEO redirect from them would never be used. */
+  /** Old addresses the site's own public/_redirects already handles (normalised, trailing slash). Those rules win, so an SEO redirect from them would never be used. An entry ending in `*` reserves every address starting with the text before it (from a splat rule like `/old/*`). */
   reserved?: readonly string[];
 };
 
@@ -176,7 +176,9 @@ function validateRedirects(rows: Redirect[], ctx: SeoContext, issues: SeoIssue[]
   const live = new Set([...ctx.routes, ...ctx.postSlugs.map((s) => `/blog/${s}/`), ...ctx.topicSlugs.map((t) => `/blog/tag/${t}/`)]);
   const liveTarget = (to: string) => live.has(to) || /^\/blog\/page\/\d+\/$/.test(to);
   const retired = new Map(ctx.retired.map((r) => [r.from, r.to] as const));
-  const reserved = new Set(ctx.reserved ?? []);
+  const reservedExact = new Set((ctx.reserved ?? []).filter((x) => !x.endsWith("*")));
+  const reservedPrefixes = (ctx.reserved ?? []).filter((x) => x.endsWith("*")).map((x) => x.slice(0, -1));
+  const isReserved = (from: string) => reservedExact.has(from) || reservedPrefixes.some((p) => from.startsWith(p));
   const kept: Redirect[] = [];
   const seen = new Set<string>();
   const say = (r: Redirect, severity: SeoIssue["severity"], field: string, message: string) =>
@@ -196,7 +198,7 @@ function validateRedirects(rows: Redirect[], ctx: SeoContext, issues: SeoIssue[]
       say(r, "error", "from", `${r.from} is already redirected by a retired blog post. It was ignored.`);
       continue;
     }
-    if (reserved.has(r.from)) {
+    if (isReserved(r.from)) {
       say(r, "error", "from", `${r.from} is already redirected by the site itself, so this redirect would never be used. It was ignored.`);
       continue;
     }

@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
-import type { PageKey } from "./rules";
+import { displayedTitle, type PageKey } from "./rules";
+
+/** The site-wide title and description (app/layout.tsx); pages without their own text use these. */
+export const SITE_TITLE = "Lidr.io — Construction Photo Documentation & Reporting";
+export const SITE_DESCRIPTION =
+  "Lidr.io helps construction teams capture, organise, and report on site photos with GPS tagging, annotations, and one-click PDF reports.";
 
 /** The site-wide share defaults (app/layout.tsx). A page without its own openGraph inherits these. */
 export const SITE_OPEN_GRAPH = {
@@ -173,4 +178,10 @@ export function defaultText(key: PageKey): { title: string | null; description: 
   if (key === "download") return { title: null, description: null }; // uses the site-wide default title
   const m = PAGE_METADATA[key];
   return { title: typeof m.title === "string" ? m.title : null, description: m.description ?? null };
+}
+
+/** What Google is shown today for a page with no SEO override: the title as displayed (suffix rule applied) and the description. Used by the editor preview. */
+export function currentGoogleText(key: PageKey): { title: string; description: string } {
+  const d = defaultText(key);
+  return { title: d.title ? displayedTitle(d.title, key === "home") : SITE_TITLE, description: d.description ?? SITE_DESCRIPTION };
 }

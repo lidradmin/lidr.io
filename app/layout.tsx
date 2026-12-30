@@ -7,7 +7,7 @@ import { Footer } from "../components/Footer/Footer";
 import { GoogleAnalytics } from "../components/Analytics/GoogleAnalytics";
 import { CookieConsent } from "../components/CookieConsent/CookieConsent";
 import { LOGO_URL } from "../lib/blog/jsonld";
-import { SITE_OPEN_GRAPH } from "../lib/seo/defaults";
+import { SITE_DESCRIPTION, SITE_OPEN_GRAPH, SITE_TITLE } from "../lib/seo/defaults";
 import { getSeoData } from "../lib/seo/data";
 import { jsonLd, sameAsLinks, siteMetadataPatch } from "../lib/seo/site";
 
@@ -41,11 +41,10 @@ const patch = siteMetadataPatch(seo);
 
 const baseMetadata: Metadata = {
   title: {
-    default: "Lidr.io — Construction Photo Documentation & Reporting",
+    default: SITE_TITLE,
     template: "%s | Lidr.io",
   },
-  description:
-    "Lidr.io helps construction teams capture, organise, and report on site photos with GPS tagging, annotations, and one-click PDF reports.",
+  description: SITE_DESCRIPTION,
   icons: {
     icon: [
       { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },

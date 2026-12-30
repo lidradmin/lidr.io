@@ -22,7 +22,7 @@ const COLLECTION_LABEL: Record<SeoIssue["target"]["collection"], string> = {
   blog: "Blog posts",
 };
 
-/** Old addresses in the site's hand-written redirects (ignores comments and the generated blog block). Cloudflare uses the first match, so these win over SEO redirects. Missing file → none. */
+/** Old addresses in the site's hand-written redirects (ignores comments and the generated blog block). Cloudflare uses the first match, so these win over SEO redirects. A rule with a splat (`*`) or placeholder (`:slug`) reserves everything starting with the text before it, returned with a trailing `*` (e.g. `/old/*`). Missing file → none. */
 export function reservedRedirects(file: string): string[] {
   if (!existsSync(file)) return [];
   const out: string[] = [];
@@ -30,7 +30,9 @@ export function reservedRedirects(file: string): string[] {
     const line = raw.trim();
     if (line.startsWith("# blog (generated)")) break;
     if (!line || line.startsWith("#")) continue;
-    out.push(normaliseFrom(line.split(/\s+/)[0]));
+    const from = line.split(/\s+/)[0];
+    const wild = from.search(/[*:]/);
+    out.push(wild === -1 ? normaliseFrom(from) : `${from.slice(0, wild)}*`);
   }
   return out;
 }

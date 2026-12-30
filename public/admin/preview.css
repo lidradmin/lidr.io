@@ -4,10 +4,12 @@
 @font-face { font-family: "Montserrat"; src: url("/admin/fonts/Montserrat-Variable-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 body { margin: 0; background: #fff; color: #2a2a2a; font-family: "Montserrat", -apple-system, "Segoe UI", sans-serif; font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
 .post { max-width: 728px; margin: 0 auto; padding: 32px 15px 60px; }
-.notice { background: #f2e32b; color: #1f1f1f; padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+/* Right margin keeps the text clear of Decap's floating preview buttons (top right). */
+.notice { background: #f2e32b; color: #1f1f1f; padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; margin: 0 64px 16px 0; }
 .crumb { color: #555; font-size: 14px; margin: 0 0 16px; }
 .title { font-family: "Amenti", serif; font-weight: 500; color: #192c27; font-size: 40px; line-height: 1.12; margin: 0; overflow-wrap: anywhere; }
 .bar { width: 64px; height: 4px; background: #f2e32b; margin: 20px 0; }
+.byline { color: #555; font-size: 14px; margin: 0 0 8px; }
 .meta { display: flex; gap: 16px; color: #555; font-size: 14px; margin: 0 0 30px; }
 .cover { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 20px; margin-bottom: 40px; }
 .prose h2, .prose h3, .prose h4 { font-family: "Amenti", serif; font-weight: 500; color: #192c27; line-height: 1.5; margin: 1.5em 0 0.5em; }

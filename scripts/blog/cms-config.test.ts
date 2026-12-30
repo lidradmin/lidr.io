@@ -119,11 +119,11 @@ describe("SEO editor screens", () => {
       expect(redirectRowIssues(s, "/features/").length, s).toBeGreaterThan(0);
     }
     expect(ok(from, "/administration/")).toBe(true); // only the exact system folders are refused
-    for (const s of ["/features/", "/features", "/", "https://lidr.io", "https://lidr.io/", "https://www.lidr.io/blog/a-post", "/blog/a-post/"]) {
+    for (const s of ["/features/", "/features", "/", "https://lidr.io", "https://lidr.io/", "https://www.lidr.io/blog/a-post", "/blog/a-post/", "https://www.lidr.io/features/", " /features/ "]) {
       expect(ok(to, s), s).toBe(true);
       expect(redirectRowIssues("/old/", s), s).toEqual([]);
     }
-    for (const s of ["features", "https://example.com/", "/Features/", "/a b/", "http://lidr.io/x/"]) {
+    for (const s of ["features", "https://example.com/", "/Features/", "/a b/", "http://lidr.io/x/", "", " ", "   \t"]) {
       expect(ok(to, s), s).toBe(false);
       expect(redirectRowIssues("/old/", s).length, s).toBeGreaterThan(0);
     }
@@ -132,6 +132,17 @@ describe("SEO editor screens", () => {
     ok(from, `/${"a".repeat(5000)}!`);
     ok(to, `/${"a/".repeat(5000)}!`);
     expect(Date.now() - t0).toBeLessThan(200);
+  });
+  test("topic Google title hint names the full default title", () => {
+    const tags = coll("settings").files.find((f) => f.name === "tags")!;
+    const find = (fields: Field[] | undefined): Field | undefined => {
+      for (const f of fields ?? []) {
+        if (f.name === "seoTitle") return f;
+        const inner = find(f.fields as Field[] | undefined);
+        if (inner) return inner;
+      }
+    };
+    expect(find(tags.fields as Field[])?.hint).toBe("Leave empty to use '<Name>: Blog | Lidr.io'.");
   });
   test("profile links are checked against the build's allowed hosts", () => {
     const site = coll("seo-settings").files[0];
