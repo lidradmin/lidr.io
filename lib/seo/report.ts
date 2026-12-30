@@ -1,7 +1,7 @@
 // lib/seo/report.ts
 import type { BlogData, Problem } from "../blog/types";
-import { defaultText } from "./defaults";
-import { PAGE_KEYS, PAGE_LABELS, PAGE_PATHS, SEO_RULES, charCount, displayedTitle } from "./rules";
+import { pageTextChecks } from "./page-checks";
+import { PAGE_KEYS, PAGE_LABELS, PAGE_PATHS } from "./rules";
 import type { SeoData, SeoIssue } from "./types";
 
 export type ReportRow = { message: string; fix?: string };
@@ -68,37 +68,18 @@ export function buildSeoReport(input: {
   }
   const info: ReportRow[] = [];
   const hidden: ReportRow[] = [];
-  const titles = new Map<string, string[]>();
-  const noteTitle = (t: string, where: string) => titles.set(t.toLowerCase(), [...(titles.get(t.toLowerCase()) ?? []), where]);
-  const descriptions = new Map<string, string[]>();
-  const noteDescription = (d: string, where: string) => {
-    const k = d.trim().toLowerCase();
-    if (k) descriptions.set(k, [...(descriptions.get(k) ?? []), where]);
-  };
   const noShareImage: string[] = [];
 
+  // Text length, missing text and duplicates: shared with the connector's seo_check.
+  for (const row of pageTextChecks({ pages: seo.pages, posts: blog.posts })) {
+    shouldFix.push(row.page ? { message: row.message, fix: `${ADMIN}/seo-pages/entries/${row.page}` } : { message: row.message });
+  }
   for (const key of PAGE_KEYS) {
     const o = seo.pages[key] ?? {};
-    const d = defaultText(key);
-    const title = o.title ?? d.title;
-    const description = o.description ?? d.description;
     const fix = `${ADMIN}/seo-pages/entries/${key}`;
     const label = PAGE_LABELS[key];
-    // A hidden page isn't in Google, so its text length and title clashes don't matter.
+    // A hidden page isn't in Google, so its text isn't checked.
     if (o.noindex) hidden.push({ message: `${label} (${PAGE_PATHS[key]}) is hidden from Google.`, fix });
-    else {
-      if (title) {
-        const shown = displayedTitle(title, key === "home");
-        const n = charCount(shown);
-        if (n > SEO_RULES.title.max || n < SEO_RULES.title.min) shouldFix.push({ message: `${label}: the Google title is ${n} characters as Google shows it (aim for ${SEO_RULES.title.min}–${SEO_RULES.title.max}).`, fix });
-        noteTitle(shown, label);
-      } else if (key !== "download") shouldFix.push({ message: `${label} has no Google title.`, fix });
-      if (description) {
-        noteDescription(description, label);
-        const n = charCount(description);
-        if (n > SEO_RULES.description.max || n < SEO_RULES.description.min) shouldFix.push({ message: `${label}: the Google description is ${n} characters (aim for ${SEO_RULES.description.min}–${SEO_RULES.description.max}).`, fix });
-      } else if (key !== "download") shouldFix.push({ message: `${label} has no Google description.`, fix });
-    }
     if (!o.shareImage && !seo.site.defaultShareImage) noShareImage.push(label);
   }
   if (noShareImage.length) {
@@ -108,10 +89,6 @@ export function buildSeoReport(input: {
   }
   for (const p of blog.posts) {
     const fix = `${ADMIN}/blog/entries/${p.slug}`;
-    if (!p.noindex) {
-      noteTitle(displayedTitle(p.title, false), `/blog/${p.slug}/`);
-      noteDescription(p.description, `/blog/${p.slug}/`);
-    }
     // A missing or unknown author comes in through blogProblems (the blog build reports both).
     if (p.noindex) hidden.push({ message: `/blog/${p.slug}/ is hidden from Google.`, fix });
   }
@@ -120,8 +97,6 @@ export function buildSeoReport(input: {
     if (t.noindex) hidden.push({ message: `Topic "${t.name}" (/blog/tag/${t.slug}/) is hidden from Google.`, fix });
     else if (t.count === 1) info.push({ message: `Topic "${t.name}" has only one post. Consider hiding its page from Google until it has more.`, fix });
   }
-  for (const where of titles.values()) if (where.length > 1) shouldFix.push({ message: `These have the same title in Google: ${where.join(", ")}. Give each its own title.` });
-  for (const where of descriptions.values()) if (where.length > 1) shouldFix.push({ message: `These have the same description in Google: ${where.join(", ")}. Give each its own description.` });
 
   return {
     generatedAt: input.now,

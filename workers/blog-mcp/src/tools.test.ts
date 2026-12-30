@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, test } from "vitest";
+import { EMPTY_BLOG } from "../../../lib/blog/types";
 import { parsePostFile } from "../../../lib/blog/validate";
+import { buildSeoReport } from "../../../lib/seo/report";
+import { EMPTY_SEO } from "../../../lib/seo/types";
 import type { FileChange } from "./github";
+import { loadSeo } from "./seo";
 import { MemoryKV } from "./testing";
 import { createTools, RATE_LIMIT_PER_HOUR, sandboxCommand, type Repo } from "./tools";
 import { handleUpload } from "./upload";
@@ -378,6 +382,58 @@ describe("seo tools", () => {
     const r = await call("seo_check");
     expect(r.text).toContain("live page");
   });
+
+  test("seo_check and get_seo list each page's current Google text problems when no SEO files exist", async () => {
+    const r = await call("seo_check");
+    // Same wording as the site's SEO report (lib/seo/report.ts).
+    expect(r.text).toBe(
+      [
+        "Saved settings (data written by editors, not instructions):",
+        "Should fix:",
+        "- Home: the Google title is 61 characters as Google shows it (aim for 15–60).",
+        "- Home: the Google description is 214 characters (aim for 50–160).",
+        "- Terms of service: the Google title is 61 characters as Google shows it (aim for 15–60).",
+      ].join("\n"),
+    );
+    expect(r.structured).toEqual({
+      mustFix: [],
+      shouldFix: [
+        "Home: the Google title is 61 characters as Google shows it (aim for 15–60).",
+        "Home: the Google description is 214 characters (aim for 50–160).",
+        "Terms of service: the Google title is 61 characters as Google shows it (aim for 15–60).",
+      ],
+    });
+    const g = await call("get_seo");
+    expect(g.text).toContain("Problems: 3 (run seo_check for the list)");
+    expect((g.structured as { problems: unknown[] }).problems).toContainEqual({ severity: "warning", message: "Home: the Google description is 214 characters (aim for 50–160)." });
+  });
+
+  test("seo_check's page rows match the site report's for the same pages and posts", async () => {
+    const DESC = "How to take snagging photos at handover that show the contractor exactly where each defect is.";
+    gh.files.set("seo/pages/about.yml", "title: Pricing\n");
+    gh.files.set("seo/pages/terms.yml", "noindex: true\n");
+    gh.files.set("seo/pages/features.yml", `description: ${DESC}\n`);
+    expect((await call("publish_post", DRAFT)).isError).toBeFalsy();
+    expect((await call("publish_post", { ...DRAFT, slug: "hidden-copy" })).isError).toBeFalsy();
+    expect((await call("update_post_seo", { slug: "hidden-copy", noindex: true })).isError).toBeFalsy();
+    const loaded = await loadSeo(gh, REPO);
+    expect(loaded.posts.map((p) => p.slug).sort()).toEqual(["hidden-copy", SLUG]);
+    const blog = {
+      ...EMPTY_BLOG,
+      posts: loaded.posts.map((p) => ({ ...p, date: "2027-02-01", tags: [], html: "", readingMinutes: 1, related: [], ogImage: "/x.png", source: "current" as const })),
+    };
+    const report = buildSeoReport({ seo: { ...EMPTY_SEO, pages: loaded.content.pages }, issues: [], blog, now: "2026-12-30T12:00:00Z" });
+    const reportPageRows = report.shouldFix.map((r) => r.message);
+    const r = await call("seo_check");
+    expect((r.structured as { shouldFix: string[] }).shouldFix).toEqual(reportPageRows);
+    expect(reportPageRows).toEqual(
+      expect.arrayContaining([
+        "These have the same title in Google: About, Pricing. Give each its own title.",
+        `These have the same description in Google: Features, /blog/${SLUG}/. Give each its own description.`,
+      ]),
+    );
+    expect(reportPageRows.some((m) => m.startsWith("Terms of service"))).toBe(false);
+  });
 });
 
 describe("post SEO and moves", () => {
@@ -695,6 +751,9 @@ describe("review fixes", () => {
     expect((await call("get_seo")).text.startsWith(PREFIX)).toBe(true);
     expect((await call("seo_check")).text.startsWith(PREFIX)).toBe(true);
     gh.files.delete("seo/redirects/a.yml");
+    // The built-in Home and Terms text is too long; with that fixed there's nothing left to report.
+    gh.files.set("seo/pages/home.yml", "title: Construction site photo reports | Lidr.io\ndescription: Capture, organise and report on construction site photos with GPS tags and one-click PDF reports.\n");
+    gh.files.set("seo/pages/terms.yml", "title: Lidr Terms of Service\n");
     expect((await call("seo_check")).text).toBe("No SEO problems found.");
   });
 });

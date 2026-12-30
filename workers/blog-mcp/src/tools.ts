@@ -3,6 +3,7 @@ import { markdownToPlainText } from "../../../lib/blog/markdown";
 import { RULES } from "../../../lib/blog/rules";
 import type { Problem, TagDef } from "../../../lib/blog/types";
 import { parsePostFile, parseTags, validatePost } from "../../../lib/blog/validate";
+import { pageTextChecks } from "../../../lib/seo/page-checks";
 import { parseSeoFiles } from "../../../lib/seo/parse";
 import { AI_BOTS, charCount, PAGE_KEYS, PAGE_LABELS, PAGE_PATHS, PROFILE_HOSTS, RESERVED_POST_SLUGS, SEO_RULES, type PageKey } from "../../../lib/seo/rules";
 import type { SeoIssue } from "../../../lib/seo/types";
@@ -183,7 +184,7 @@ export const TOOL_DEFS: ToolDef[] = [
   {
     name: "seo_check",
     title: "Check SEO settings",
-    description: "Runs lidr.io's SEO rules on the saved settings and lists problems (must fix / should fix).",
+    description: "Runs lidr.io's SEO rules on the saved settings and each page's current Google text, and lists problems (must fix / should fix).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
@@ -363,6 +364,11 @@ function openPost(raw: string): OpenPost | null {
   if (doc.errors.length || !isMap(doc.contents)) return null;
   const rest = text.slice(closeEnd);
   return { doc, map: doc.contents, save: (d) => `${bom}---${eol}${d.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n/g, eol)}---${rest}` };
+}
+
+/** The site SEO report's should-fix rows about each page's and post's Google text (length, missing, duplicates). */
+function pageProblems(s: LoadedSeo): string[] {
+  return pageTextChecks({ pages: s.content.pages, posts: s.posts }).map((r) => r.message);
 }
 
 /** Problems the site's own rules find in a post file. */
@@ -858,6 +864,7 @@ export function createTools(ctx: ToolsCtx): Tools {
       const siteSeo = { ...s.content.site, verification: { google: v.google ? "set" : "not set", bing: v.bing ? "set" : "not set" } };
       const tags = await loadTags();
       const topics = [...tags.values()].map((t) => ({ slug: t.slug, name: t.name, seoTitle: t.seoTitle, seoDescription: t.seoDescription, noindex: t.noindex ?? false }));
+      const pageRows = pageProblems(s);
       const pages = Object.fromEntries(Object.entries(s.content.pages).map(([k, o]) => [k, { ...o, address: `${site}${PAGE_PATHS[k as PageKey]}` }]));
       const structured = {
         pages,
@@ -865,7 +872,7 @@ export function createTools(ctx: ToolsCtx): Tools {
         site: siteSeo,
         topics,
         authors: s.content.authors.map((a) => ({ slug: a.slug, name: a.name })),
-        problems: s.issues.map((i) => ({ severity: i.severity, message: i.message })),
+        problems: [...s.issues.map((i) => ({ severity: i.severity, message: i.message })), ...pageRows.map((message) => ({ severity: "warning" as const, message }))],
       };
       const text = [
         EDITOR_DATA,
@@ -877,7 +884,7 @@ export function createTools(ctx: ToolsCtx): Tools {
         `AI assistants: ${s.content.site.aiCrawlers ?? "allow"}`,
         `Verification codes: Google ${siteSeo.verification.google}, Bing ${siteSeo.verification.bing}`,
         `Topics with SEO changes: ${topics.filter((t) => t.seoTitle || t.seoDescription || t.noindex).map((t) => t.slug).join(", ") || "none"}`,
-        `Problems: ${s.issues.length}${s.issues.length ? " (run seo_check for the list)" : ""}`,
+        `Problems: ${s.issues.length + pageRows.length}${s.issues.length + pageRows.length ? " (run seo_check for the list)" : ""}`,
       ].join("\n");
       return { text, structured };
     },
@@ -885,9 +892,10 @@ export function createTools(ctx: ToolsCtx): Tools {
     async seo_check() {
       const s = await loadSeo(gh, repo);
       const must = s.issues.filter((i) => i.severity === "error");
-      const should = s.issues.filter((i) => i.severity === "warning");
-      const lines = [...(must.length ? ["Must fix:", ...must.map((i) => `- ${i.message}`)] : []), ...(should.length ? ["Should fix:", ...should.map((i) => `- ${i.message}`)] : [])];
-      return { text: lines.length ? [EDITOR_DATA, ...lines].join("\n") : "No SEO problems found.", structured: { mustFix: must.map((i) => i.message), shouldFix: should.map((i) => i.message) } };
+      // Validator warnings on the saved files, then the Google text every page shows today (as the site's SEO report lists it).
+      const should = [...s.issues.filter((i) => i.severity === "warning").map((i) => i.message), ...pageProblems(s)];
+      const lines = [...(must.length ? ["Must fix:", ...must.map((i) => `- ${i.message}`)] : []), ...(should.length ? ["Should fix:", ...should.map((m) => `- ${m}`)] : [])];
+      return { text: lines.length ? [EDITOR_DATA, ...lines].join("\n") : "No SEO problems found.", structured: { mustFix: must.map((i) => i.message), shouldFix: should } };
     },
 
     async update_page_seo(args) {
@@ -934,7 +942,7 @@ export function createTools(ctx: ToolsCtx): Tools {
       let cur: LoadedSeo = s;
       const change = (c: FileChange) => {
         changes.set(c.path, c);
-        cur = { ...applyChange(cur, c.path, c.delete ? null : String(c.content)), ctx: s.ctx };
+        cur = { ...applyChange(cur, c.path, c.delete ? null : String(c.content)), ctx: s.ctx, posts: s.posts };
       };
 
       const removed: string[] = [];

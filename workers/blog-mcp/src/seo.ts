@@ -1,4 +1,6 @@
-import { parsePostFile, parseTags } from "../../../lib/blog/validate";
+import { markdownToPlainText } from "../../../lib/blog/markdown";
+import { parsePostFile, parseTags, validatePost } from "../../../lib/blog/validate";
+import type { PostText } from "../../../lib/seo/page-checks";
 import { parseSeoFiles } from "../../../lib/seo/parse";
 import { ROUTES } from "../../../lib/seo/routes.generated";
 import type { SeoContent, SeoIssue } from "../../../lib/seo/types";
@@ -9,7 +11,8 @@ type ReadRepo = {
   readBlobs(repo: string, files: { path: string; sha: string }[]): Promise<Record<string, string>>;
 };
 
-export type LoadedSeo = { files: Record<string, string>; content: SeoContent; ctx: SeoContext; issues: SeoIssue[] };
+/** `posts`: the live posts' Google text (see pageTextChecks), from the post files loadSeo already reads. */
+export type LoadedSeo = { files: Record<string, string>; content: SeoContent; ctx: SeoContext; issues: SeoIssue[]; posts: PostText[] };
 
 const SEO_FILE = /^(seo\/site\.yml|authors\.yml|seo\/(pages|redirects)\/[^/]+\.ya?ml)$/;
 const POST_FILE = /^posts\/[^/]+\.md$/;
@@ -35,6 +38,7 @@ export async function loadSeo(gh: ReadRepo, repo: string): Promise<LoadedSeo> {
   const tags = parseTags(texts["tags.yml"] ?? "").tags;
   const postSlugs: string[] = [];
   const retired: { from: string; to: string }[] = [];
+  const posts: PostText[] = [];
   for (const path of Object.keys(texts).filter((p) => POST_FILE.test(p)).sort()) {
     const slug = path.slice("posts/".length).replace(/\.md$/, "");
     const raw = texts[path];
@@ -42,11 +46,14 @@ export async function loadSeo(gh: ReadRepo, repo: string): Promise<LoadedSeo> {
     if (!p?.ok) continue;
     if (typeof p.data.redirectTo === "string" && p.data.redirectTo) retired.push({ from: `/blog/${slug}/`, to: p.data.redirectTo });
     else if (p.data.draft !== true) postSlugs.push(slug);
+    // The text Google is shown, as the blog build works it out (a post with blocking problems isn't built).
+    const { meta } = validatePost({ slug, data: p.data, body: p.body, plainText: markdownToPlainText(p.body), tags });
+    if (meta && !meta.redirectTo && !meta.draft) posts.push({ slug, title: meta.title, description: meta.description, noindex: meta.noindex });
   }
   const ctx: SeoContext = { routes: ROUTES, postSlugs, topicSlugs: [...tags.keys()], retired };
   const parsed = parseSeoFiles(files);
   const { issues } = validateSeo(parsed.content, ctx);
-  return { files, content: parsed.content, ctx, issues: [...parsed.issues, ...issues] };
+  return { files, content: parsed.content, ctx, issues: [...parsed.issues, ...issues], posts };
 }
 
 const issueId = (i: SeoIssue) => `${i.severity}|${i.target.collection}|${i.target.entry ?? ""}|${i.target.field ?? ""}|${i.message}`;

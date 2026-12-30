@@ -16,6 +16,8 @@
     "src/**/*.ts",
     "../../lib/blog/**/*.ts",
     "../../lib/seo/rules.ts",
+    "../../lib/seo/defaults.ts",
+    "../../lib/seo/page-checks.ts",
     "../../lib/seo/types.ts",
     "../../lib/seo/parse.ts",
     "../../lib/seo/validate.ts",
