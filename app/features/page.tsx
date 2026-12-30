@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "../../lib/seo/data";
 import styles from "./page.module.css";
 import { FeaturesHero } from "../../components/features/FeaturesHero";
 import { ClarityStack } from "../../components/features/ClarityStack";
@@ -8,19 +8,7 @@ import { FEATURES_REVIEWS } from "../../components/features/features-reviews";
 import { DownloadCta } from "../../components/DownloadCta/DownloadCta";
 import { RevealManager } from "../../components/Reveal/RevealManager";
 
-export const metadata: Metadata = {
-  title: "Features",
-  description:
-    "Photo capture, GPS tagging, image annotations, one-click PDF reports, team collaboration, AI assistance, and secure cloud storage — all in one platform.",
-  alternates: { canonical: "https://lidr.io/features/" },
-  openGraph: {
-    title: "Features - Lidr.io",
-    description:
-      "Photo capture, GPS tagging, image annotations, one-click PDF reports, team collaboration, AI assistance, and secure cloud storage — all in one platform.",
-    url: "https://lidr.io/features/",
-    type: "article",
-  },
-};
+export const metadata = pageMetadata("features");
 
 export default function Features() {
   return (

@@ -1,20 +1,9 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "../../lib/seo/data";
 import styles from "./page.module.css";
 import { DeleteAccountForm } from "../../components/DeleteAccountForm/DeleteAccountForm";
 import { RevealManager } from "../../components/Reveal/RevealManager";
 
-export const metadata: Metadata = {
-  title: "Delete Account",
-  description:
-    "Request deletion of your Lidr.io account and all associated data.",
-  alternates: { canonical: "https://lidr.io/delete-account/" },
-  openGraph: {
-    title: "Delete Account - Lidr.io",
-    description: "Request deletion of your Lidr.io account.",
-    url: "https://lidr.io/delete-account/",
-    type: "website",
-  },
-};
+export const metadata = pageMetadata("delete-account");
 
 export default function DeleteAccount() {
   return (

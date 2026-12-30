@@ -1,21 +1,10 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "../../lib/seo/data";
 import Image from "next/image";
 import styles from "./page.module.css";
 import { ContactForm } from "../../components/ContactForm/ContactForm";
 import { RevealManager } from "../../components/Reveal/RevealManager";
 
-export const metadata: Metadata = {
-  title: "Contact Us",
-  description:
-    "Get in touch with the Lidr.io team — we're here to help with questions, demos, and support for your construction documentation needs.",
-  alternates: { canonical: "https://lidr.io/contact-us/" },
-  openGraph: {
-    title: "Contact Us - Lidr.io",
-    description: "Contact Us",
-    url: "https://lidr.io/contact-us/",
-    type: "article",
-  },
-};
+export const metadata = pageMetadata("contact");
 
 export default function ContactUs() {
   return (
