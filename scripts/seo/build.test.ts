@@ -8,7 +8,7 @@ import { EMPTY_BLOG, type BlogData } from "../../lib/blog/types";
 import { parseSeoFiles } from "../../lib/seo/parse";
 import { ROUTES } from "../../lib/seo/routes.generated";
 import { EMPTY_SEO } from "../../lib/seo/types";
-import { buildSeoData, finishSeoForBuild, readSeoForBuild, seoProblems } from "./build";
+import { buildSeoData, finishSeoForBuild, readSeoForBuild, reservedRedirects, seoProblems } from "./build";
 import { contentCommit, readSeoFiles } from "./load";
 
 const manifest = { "/images/blog/seo/team.jpg": { src: "/images/blog/seo/team-1600.jpg", srcset: "", width: 1600, height: 900 } };
@@ -114,6 +114,24 @@ describe("loading from a content checkout", () => {
     expect(out.problems).toEqual([
       { level: "soft", field: "SEO", message: "The site's page list is out of date. A developer needs to run `npm run seo:routes`." },
     ]);
+  });
+
+  test("an SEO redirect from an address public/_redirects already handles is ignored and reported", () => {
+    const dir = mkContent();
+    mkdirSync(join(dir, "seo", "redirects"), { recursive: true });
+    writeFileSync(join(dir, "seo", "redirects", "a.yml"), "from: /sign-up/\nto: /features/\n");
+    const file = join(mkdtempSync(join(tmpdir(), "seo-redir-")), "_redirects");
+    writeFileSync(file, "# hand written\n\n/sign-up   /  301\n/sign-up/  /  301\n\n# blog (generated)\n/blog/old/  /blog/new/  301\n");
+    const out = finishSeoForBuild(readSeoForBuild(dir), { contentDir: dir, blog, manifest: {}, redirectsFile: file });
+    expect(out.seo.redirects).toEqual([]);
+    expect(out.problems[0].message).toContain("already redirected by the site itself");
+  });
+
+  test("reservedRedirects: skips comments, blanks and the generated block; missing file → empty", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "seo-redir-")), "_redirects");
+    writeFileSync(file, "# c\n\n/sign-up   /  301\n/Old-Page  /x/  302\n\n# blog (generated)\n/blog/old/  /blog/new/  301\n");
+    expect(reservedRedirects(file)).toEqual(["/sign-up/", "/Old-Page/"]);
+    expect(reservedRedirects(join(tmpdir(), "does-not-exist-xyz", "_redirects"))).toEqual([]);
   });
 
   test("no drift → no problem", () => {

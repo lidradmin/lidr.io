@@ -40,6 +40,13 @@ describe("validatePost — hard problems", () => {
   test("empty body is hard", () => {
     expect(run(GOOD, "   ").meta).toBeNull();
   });
+  test("a slug reserved for site settings is hard, in plain words", () => {
+    for (const slug of ["seo", "authors"]) {
+      const r = run(GOOD, "Body text here.", slug);
+      expect(r.meta).toBeNull();
+      expect(r.problems[0]).toMatchObject({ level: "hard", field: "slug", message: "This web address is reserved for site settings. Pick another one." });
+    }
+  });
   test("bad slug is hard", () => {
     expect(run(GOOD, "x", "Bad Slug").meta).toBeNull();
   });

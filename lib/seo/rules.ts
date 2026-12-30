@@ -37,6 +37,9 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   "delete-account": "Delete account",
 };
 
+/** Post slugs that can't be used: their image folders belong to the SEO and Authors screens. */
+export const RESERVED_POST_SLUGS: readonly string[] = ["seo", "authors"];
+
 export const HIDEABLE_PAGES: readonly PageKey[] = ["download", "privacy", "gdpr", "terms", "fair-use", "complaints", "delete-account"];
 
 /** Matches `title.template` in app/layout.tsx. Not applied to Home (same segment as the layout). */

@@ -76,6 +76,13 @@ describe("redirects", () => {
     expect(valid.redirects).toEqual([]);
     expect(issues).toHaveLength(3);
   });
+  test("rejects an old address the site's own _redirects already handles", () => {
+    const { valid, issues } = validateSeo({ ...EMPTY_SEO_CONTENT, redirects: [r("a", "/sign-up", "/features/"), r("b", "/other/", "/features/")] }, { ...ctx, reserved: ["/sign-up/"] });
+    expect(valid.redirects.map((x) => x.id)).toEqual(["b"]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ severity: "error", target: { entry: "a", field: "from" } });
+    expect(issues[0].message).toContain("/sign-up/ is already redirected by the site itself, so this redirect would never be used. It was ignored.");
+  });
   test("duplicates keep the first by id", () => {
     const { valid, issues } = run({ redirects: [r("b", "/x/", "/about/"), r("a", "/x/", "/features/")] });
     expect(valid.redirects.map((x) => x.id)).toEqual(["a"]);

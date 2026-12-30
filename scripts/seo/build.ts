@@ -6,7 +6,9 @@ import { parseSeoFiles } from "../../lib/seo/parse";
 import { ROUTES } from "../../lib/seo/routes.generated";
 import type { PageKey } from "../../lib/seo/rules";
 import { EMPTY_SEO, type Author, type SeoData, type SeoIssue } from "../../lib/seo/types";
-import { validateAuthors, validateSeo } from "../../lib/seo/validate";
+import { normaliseFrom, validateAuthors, validateSeo } from "../../lib/seo/validate";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { contentCommit, readSeoFiles } from "./load";
 import { listRoutes } from "./routes";
 
@@ -20,6 +22,19 @@ const COLLECTION_LABEL: Record<SeoIssue["target"]["collection"], string> = {
   blog: "Blog posts",
 };
 
+/** Old addresses in the site's hand-written redirects (ignores comments and the generated blog block). Cloudflare uses the first match, so these win over SEO redirects. Missing file → none. */
+export function reservedRedirects(file: string): string[] {
+  if (!existsSync(file)) return [];
+  const out: string[] = [];
+  for (const raw of readFileSync(file, "utf8").split("\n")) {
+    const line = raw.trim();
+    if (line.startsWith("# blog (generated)")) break;
+    if (!line || line.startsWith("#")) continue;
+    out.push(normaliseFrom(line.split(/\s+/)[0]));
+  }
+  return out;
+}
+
 export function buildSeoData(input: {
   parsed: ParsedSeo;
   blog: BlogData;
@@ -27,12 +42,15 @@ export function buildSeoData(input: {
   commit: string | null;
   /** The live page list; defaults to the generated ROUTES. */
   routes?: readonly string[];
+  /** Old addresses already redirected by public/_redirects. */
+  reserved?: readonly string[];
 }): { seo: SeoData; issues: SeoIssue[] } {
   const ctx = {
     routes: input.routes ?? ROUTES,
     postSlugs: input.blog.posts.map((p) => p.slug),
     topicSlugs: input.blog.tags.map((t) => t.slug),
     retired: input.blog.redirects,
+    reserved: input.reserved ?? [],
   };
   const { valid, issues } = validateSeo(input.parsed.content, ctx);
   issues.unshift(...input.parsed.issues);
@@ -110,7 +128,7 @@ export function readSeoForBuild(contentDir: string | null): SeoRead {
 }
 
 /** Step 2 (after the blog build): validate against the built blog. Never throws. `appDir` is the site's app/ folder, used to spot a stale page list. */
-export function finishSeoForBuild(read: SeoRead, input: { contentDir: string | null; blog: BlogData; manifest: ImageManifest; appDir?: string }): SeoBuild {
+export function finishSeoForBuild(read: SeoRead, input: { contentDir: string | null; blog: BlogData; manifest: ImageManifest; appDir?: string; redirectsFile?: string }): SeoBuild {
   if (read.error !== undefined) return crashed(read.error);
   if (!read.parsed || !input.contentDir) return { seo: structuredClone(EMPTY_SEO), issues: [], problems: [] };
   try {
@@ -126,7 +144,7 @@ export function finishSeoForBuild(read: SeoRead, input: { contentDir: string | n
         extra.push({ level: "soft", field: "SEO", message: "The site's page list is out of date. A developer needs to run `npm run seo:routes`." });
       }
     }
-    const { seo, issues } = buildSeoData({ parsed: read.parsed, blog: input.blog, manifest: input.manifest, commit: contentCommit(input.contentDir), routes });
+    const { seo, issues } = buildSeoData({ parsed: read.parsed, blog: input.blog, manifest: input.manifest, commit: contentCommit(input.contentDir), routes, reserved: reservedRedirects(input.redirectsFile ?? join(process.cwd(), "public/_redirects")) });
     return { seo, issues, problems: [...seoProblems(issues), ...extra] };
   } catch (err) {
     return crashed(err);

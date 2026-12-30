@@ -9,6 +9,8 @@ export type SeoContext = {
   topicSlugs: readonly string[];
   /** Redirects created by retired blog posts (`redirectTo`). */
   retired: readonly { from: string; to: string }[];
+  /** Old addresses the site's own public/_redirects already handles (normalised, trailing slash). Those rules win, so an SEO redirect from them would never be used. */
+  reserved?: readonly string[];
 };
 
 type FieldIssue<F> = { field: F; message: string };
@@ -174,6 +176,7 @@ function validateRedirects(rows: Redirect[], ctx: SeoContext, issues: SeoIssue[]
   const live = new Set([...ctx.routes, ...ctx.postSlugs.map((s) => `/blog/${s}/`), ...ctx.topicSlugs.map((t) => `/blog/tag/${t}/`)]);
   const liveTarget = (to: string) => live.has(to) || /^\/blog\/page\/\d+\/$/.test(to);
   const retired = new Map(ctx.retired.map((r) => [r.from, r.to] as const));
+  const reserved = new Set(ctx.reserved ?? []);
   const kept: Redirect[] = [];
   const seen = new Set<string>();
   const say = (r: Redirect, severity: SeoIssue["severity"], field: string, message: string) =>
@@ -191,6 +194,10 @@ function validateRedirects(rows: Redirect[], ctx: SeoContext, issues: SeoIssue[]
     }
     if (retired.has(r.from)) {
       say(r, "error", "from", `${r.from} is already redirected by a retired blog post. It was ignored.`);
+      continue;
+    }
+    if (reserved.has(r.from)) {
+      say(r, "error", "from", `${r.from} is already redirected by the site itself, so this redirect would never be used. It was ignored.`);
       continue;
     }
     if (seen.has(r.from)) {

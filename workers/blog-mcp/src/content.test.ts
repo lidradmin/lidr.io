@@ -81,6 +81,10 @@ describe("checkDraft", () => {
     const r = await checkDraft({ ...GOOD, body: GOOD.body + "\n\nSee [NEEDS SOURCE]." }, ctx());
     expect(r.hard.map((p) => p.field)).toContain("body");
   });
+  test("a slug reserved for site settings is blocking", async () => {
+    const r = await checkDraft(GOOD, { ...ctx(), slug: "seo" });
+    expect(r.hard.map((p) => p.field)).toContain("slug");
+  });
   test("missing title is blocking", async () => {
     expect((await checkDraft({ ...GOOD, title: "" }, ctx())).hard[0].field).toBe("title");
   });

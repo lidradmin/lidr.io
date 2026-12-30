@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { EMPTY_SEO } from "../../lib/seo/types";
-import { finalizeOut } from "./finalize";
+import { finalizeOut, siteCommit } from "./finalize";
 
 test("removes __empty placeholders and appends redirects", () => {
   const out = mkdtempSync(join(tmpdir(), "out-"));
@@ -104,4 +104,10 @@ test("build.json uses null when commits are unknown", () => {
   expect(j.contentCommit).toBeNull();
   expect(j.siteCommit).toBeNull();
   expect(typeof j.builtAt).toBe("string");
+});
+
+test("siteCommit uses the Cloudflare value, and falls back when it is empty or unset", () => {
+  expect(siteCommit({ CF_PAGES_COMMIT_SHA: "abc123" }, () => "git")).toBe("abc123");
+  expect(siteCommit({ CF_PAGES_COMMIT_SHA: "" }, () => "git")).toBe("git");
+  expect(siteCommit({}, () => "git")).toBe("git");
 });

@@ -1,5 +1,5 @@
 import { parse as parseYaml } from "yaml";
-import { charCount, displayedTitle, SEO_RULES } from "../seo/rules";
+import { charCount, displayedTitle, RESERVED_POST_SLUGS, SEO_RULES } from "../seo/rules";
 import { RULES } from "./rules";
 import type { PostMeta, Problem, TagDef } from "./types";
 
@@ -108,6 +108,9 @@ export function validatePost(input: {
 
   if (!RULES.slugPattern.test(slug)) {
     p.push(hard("slug", `The file name "${slug}" must use only lowercase letters, numbers and hyphens. The file name can't be changed in the editor; contact the site owner.`));
+  }
+  if (RESERVED_POST_SLUGS.includes(slug)) {
+    p.push(hard("slug", "This web address is reserved for site settings. Pick another one."));
   }
   const title = str(data.title);
   const date = toDateString(data.date);

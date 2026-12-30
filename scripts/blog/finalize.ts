@@ -41,6 +41,11 @@ export function finalizeOut(outDir: string, data: BlogData, seo: SeoData = EMPTY
   );
 }
 
+/** Cloudflare's commit, or the local git HEAD when it is unset or empty. */
+export function siteCommit(env: Record<string, string | undefined> = process.env, head: () => string | null = gitHead): string | null {
+  return env.CF_PAGES_COMMIT_SHA || head();
+}
+
 function gitHead(): string | null {
   try {
     return execFileSync("git", ["rev-parse", "HEAD"], { cwd: process.cwd(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
@@ -60,6 +65,6 @@ if (process.argv[1]?.endsWith("finalize.ts")) {
   const data = JSON.parse(readFileSync(dataFile, "utf8")) as BlogData;
   const seoFile = join(process.cwd(), ".blog/seo.json");
   const seo = existsSync(seoFile) ? (JSON.parse(readFileSync(seoFile, "utf8")) as SeoData) : EMPTY_SEO;
-  finalizeOut(outDir, data, seo, { siteCommit: process.env.CF_PAGES_COMMIT_SHA ?? gitHead() });
+  finalizeOut(outDir, data, seo, { siteCommit: siteCommit() });
   console.log(`blog: finalized out/ (${data.redirects.length} redirect(s), ${seo.redirects.length} SEO redirect(s))`);
 }
