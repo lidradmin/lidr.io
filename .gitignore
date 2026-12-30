@@ -53,3 +53,4 @@ next-env.d.ts
 /public/admin/config.yml
 /public/admin/fonts/
 /public/admin/seo-lib.js
+/public/admin/seo/report.json

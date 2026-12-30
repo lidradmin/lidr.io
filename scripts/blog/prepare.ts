@@ -8,6 +8,7 @@ import { buildCmsConfig, DEFAULT_CMS_OPTIONS } from "./cms-config";
 import { RULES } from "../../lib/blog/rules";
 import { renderOgImage } from "./og";
 import { finishSeoForBuild, readSeoForBuild } from "../seo/build";
+import { buildSeoReport, failedSeoReport } from "../../lib/seo/report";
 import { buildBlogData, countProblems, formatProblems } from "./pipeline";
 import { resolveContentDir } from "./source";
 import { splitForSlug, strictFailures } from "./strict";
@@ -100,6 +101,23 @@ async function main() {
       outfile: join(adminDir, "seo-lib.js"),
       logLevel: "warning",
     });
+
+    // SEO report data for /admin/seo/. Like the rest of SEO it must never fail the build:
+    // if it can't be built, the page says so instead.
+    const now = new Date().toISOString();
+    let seoReport;
+    try {
+      seoReport = buildSeoReport({ seo: seoResult.seo, issues: seoResult.issues, notes: seoResult.notes, blog: data, now });
+    } catch (err) {
+      console.error("seo: the SEO report couldn't be built:", err);
+      seoReport = failedSeoReport(now, seoResult.seo.contentCommit);
+    }
+    try {
+      mkdirSync(join(adminDir, "seo"), { recursive: true });
+      writeFileSync(join(adminDir, "seo", "report.json"), JSON.stringify(seoReport));
+    } catch (err) {
+      console.error("seo: the SEO report couldn't be written:", err);
+    }
   }
 
   if (reportPath) {

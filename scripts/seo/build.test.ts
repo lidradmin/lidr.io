@@ -97,6 +97,7 @@ describe("loading from a content checkout", () => {
     const out = finishSeoForBuild(read, { contentDir: dir, blog, manifest: {} });
     expect(out.seo.pages.about).toEqual({ title: "About the Lidr team" });
     expect(out.problems).toEqual([expect.objectContaining({ level: "soft", message: expect.stringContaining("seo/pages/pricing.yml") })]);
+    expect(out.notes).toEqual([{ severity: "error", message: expect.stringContaining("seo/pages/pricing.yml") }]);
     chmodSync(join(dir, "seo", "pages", "pricing.yml"), 0o644);
   });
 
@@ -114,6 +115,7 @@ describe("loading from a content checkout", () => {
     expect(out.problems).toEqual([
       { level: "soft", field: "SEO", message: "The site's page list is out of date. A developer needs to run `npm run seo:routes`." },
     ]);
+    expect(out.notes).toEqual([{ severity: "warning", message: expect.stringContaining("For developers") }]);
   });
 
   test("an SEO redirect from an address public/_redirects already handles is ignored and reported", () => {
@@ -124,6 +126,7 @@ describe("loading from a content checkout", () => {
     writeFileSync(file, "# hand written\n\n/sign-up   /  301\n/sign-up/  /  301\n\n# blog (generated)\n/blog/old/  /blog/new/  301\n");
     const out = finishSeoForBuild(readSeoForBuild(dir), { contentDir: dir, blog, manifest: {}, redirectsFile: file });
     expect(out.seo.redirects).toEqual([]);
+    expect(out.notes).toEqual([]); // entry issues reach the report as issues, not notes
     expect(out.problems[0].message).toContain("already redirected by the site itself");
   });
 
@@ -161,7 +164,7 @@ describe("loading from a content checkout", () => {
 
   test("blog disabled (no content dir) → empty SEO data", () => {
     const read = readSeoForBuild(null);
-    expect(finishSeoForBuild(read, { contentDir: null, blog: EMPTY_BLOG, manifest: {} })).toEqual({ seo: EMPTY_SEO, issues: [], problems: [] });
+    expect(finishSeoForBuild(read, { contentDir: null, blog: EMPTY_BLOG, manifest: {} })).toEqual({ seo: EMPTY_SEO, issues: [], problems: [], notes: [] });
   });
 
   test("valid authors are handed to the blog build", () => {
@@ -176,6 +179,7 @@ describe("SEO never fails the build", () => {
     const r = finishSeoForBuild({ parsed: null, authors: [], error: new Error("disk on fire") }, { contentDir: "/x", blog, manifest: {} });
     expect(r.seo).toEqual(EMPTY_SEO);
     expect(r.problems).toEqual([expect.objectContaining({ level: "soft", field: "SEO", detail: "disk on fire" })]);
+    expect(r.notes).toEqual([{ severity: "error", message: expect.stringContaining("couldn't be processed") }]);
   });
 
   test("an unexpected error while building becomes one soft problem and empty SEO data", () => {

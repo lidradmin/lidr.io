@@ -5,6 +5,7 @@ import type { BlogData, Problem } from "../../lib/blog/types";
 import { parseSeoFiles } from "../../lib/seo/parse";
 import { ROUTES } from "../../lib/seo/routes.generated";
 import type { PageKey } from "../../lib/seo/rules";
+import type { ReportNote } from "../../lib/seo/report";
 import { EMPTY_SEO, type Author, type SeoData, type SeoIssue } from "../../lib/seo/types";
 import { normaliseFrom, validateAuthors, validateSeo } from "../../lib/seo/validate";
 import { existsSync, readFileSync } from "node:fs";
@@ -102,16 +103,19 @@ export function seoProblems(issues: SeoIssue[]): Problem[] {
 // any unexpected error becomes one soft "_seo" problem and the site keeps its default SEO.
 
 export type SeoRead = { parsed: ParsedSeo | null; authors: Author[]; error?: unknown; unreadable?: string[] };
-export type SeoBuild = { seo: SeoData; issues: SeoIssue[]; problems: Problem[] };
+/** `problems` = issues as blog problems + problems that aren't about one entry; `notes` = those same non-entry problems for the SEO report. */
+export type SeoBuild = { seo: SeoData; issues: SeoIssue[]; problems: Problem[]; notes: ReportNote[] };
 
+const CRASHED = "The SEO settings couldn't be processed, so the site's default titles, descriptions and redirects are used. The site owner needs to look at this.";
 const crashed = (err: unknown): SeoBuild => ({
   seo: structuredClone(EMPTY_SEO),
   issues: [],
+  notes: [{ severity: "error", message: CRASHED }],
   problems: [
     {
       level: "soft",
       field: "SEO",
-      message: "The SEO settings couldn't be processed, so the site's default titles, descriptions and redirects are used. The site owner needs to look at this.",
+      message: CRASHED,
       detail: err instanceof Error ? err.message : String(err),
     },
   ],
@@ -132,22 +136,25 @@ export function readSeoForBuild(contentDir: string | null): SeoRead {
 /** Step 2 (after the blog build): validate against the built blog. Never throws. `appDir` is the site's app/ folder, used to spot a stale page list. */
 export function finishSeoForBuild(read: SeoRead, input: { contentDir: string | null; blog: BlogData; manifest: ImageManifest; appDir?: string; redirectsFile?: string }): SeoBuild {
   if (read.error !== undefined) return crashed(read.error);
-  if (!read.parsed || !input.contentDir) return { seo: structuredClone(EMPTY_SEO), issues: [], problems: [] };
+  if (!read.parsed || !input.contentDir) return { seo: structuredClone(EMPTY_SEO), issues: [], problems: [], notes: [] };
   try {
-    const extra: Problem[] = (read.unreadable ?? []).map((f) => ({
-      level: "soft",
-      field: `SEO → ${f}`,
-      message: `${f} couldn't be read, so it was ignored. The site uses the default text for it.`,
-    }));
+    const extra: Problem[] = [];
+    const notes: ReportNote[] = [];
+    for (const f of read.unreadable ?? []) {
+      const message = `${f} couldn't be read, so it was ignored. The site uses the default text for it.`;
+      extra.push({ level: "soft", field: `SEO → ${f}`, message });
+      notes.push({ severity: "error", message });
+    }
     let routes: readonly string[] = ROUTES;
     if (input.appDir) {
       routes = listRoutes(input.appDir);
       if (routes.join("\n") !== [...ROUTES].sort().join("\n")) {
         extra.push({ level: "soft", field: "SEO", message: "The site's page list is out of date. A developer needs to run `npm run seo:routes`." });
+        notes.push({ severity: "warning", message: "For developers: the site's page list is out of date, so new pages may be checked wrongly. Run `npm run seo:routes` and commit the result." });
       }
     }
     const { seo, issues } = buildSeoData({ parsed: read.parsed, blog: input.blog, manifest: input.manifest, commit: contentCommit(input.contentDir), routes, reserved: reservedRedirects(input.redirectsFile ?? join(process.cwd(), "public/_redirects")) });
-    return { seo, issues, problems: [...seoProblems(issues), ...extra] };
+    return { seo, issues, problems: [...seoProblems(issues), ...extra], notes };
   } catch (err) {
     return crashed(err);
   }
