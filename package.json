@@ -13,6 +13,8 @@
     "blog:prepare": "tsx scripts/blog/prepare.ts",
     "blog:check": "BLOG_STRICT=1 tsx scripts/blog/prepare.ts --check",
     "test:unit": "vitest run",
+    "seo:snapshot": "tsx scripts/seo/head-snapshot.ts",
+    "seo:routes": "tsx scripts/seo/routes.ts",
     "build:fixtures": "BLOG_CONTENT_DIR=tests/fixtures/blog npm run build",
     "capture": "node scripts/capture/capture.mjs",
     "test:visual": "npm run build:fixtures && playwright test tests/visual --project=chromium",
