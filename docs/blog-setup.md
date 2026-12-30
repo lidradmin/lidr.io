@@ -109,3 +109,53 @@ README covers deploying, secrets (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
 `UPLOAD_SIGNING_KEY`), removing someone's access and revoking sessions. The
 "Lidr Blog Editor" GitHub App must keep `https://mcp.lidr.io/callback` as a
 redirect URI.
+
+## 10. SEO in the admin portal (for editors)
+
+Everything below is at `https://lidr.io/admin/` (sign in with GitHub, as for posts).
+
+- **SEO: Pages** (left menu): the Google title, Google description and "hide from Google" switch for each main page (home, features, pricing and so on).
+- **SEO: Redirects**: send visitors from an old address to a new one.
+- **SEO: Site settings**: company profile links (LinkedIn, X, Facebook, Instagram), the AI assistants switch (allow or block) and search engine verification codes. Verification codes can only be changed here, never from Claude.
+- **Settings → Authors**: add authors (name, web address part, role, bio). **Settings → Topics** has each topic's Google title, Google description and hide switch.
+- **Blog posts → a post**: Author, Share image (the picture shown when the post is shared) and "Hide from Google".
+
+How it behaves:
+
+- **An empty field keeps the current text.** Leave a Google title or description empty and the page's normal text is used.
+- **Changes are live in about 3 minutes** after you save (publish) in the editor.
+- **Problems are listed at `https://lidr.io/admin/seo/`** after each build, and the owner (`BLOG_OWNER`) is mentioned in a GitHub issue in `lidr-blog`.
+- **What is ignored vs blocked:** a bad optional setting (for example a malformed profile link, or a redirect that points at a page that doesn't exist) is ignored and reported, and the rest of the site still builds. A setting that would break the site (a redirect loop, a redirect from a live page, a clash with a system address such as `/admin/`) is blocked, and the previous version stays live.
+
+## 11. SEO from Claude
+
+The Lidr Blog connector (section 9) can read and change the same SEO settings. Ask in plain English; Claude calls `get_seo` first and changes only what you asked.
+
+| Tool | What it does | Example request |
+|---|---|---|
+| `get_seo` | Shows the current SEO settings and problems. | "Show me lidr.io's current SEO settings." |
+| `seo_check` | Lists problems (must fix / should fix). | "Run an SEO check on lidr.io." |
+| `update_page_seo` | A main page's Google title, description or hide switch. | "Set the pricing page's Google description to ..." |
+| `update_topic_seo` | A topic page's Google title, description or hide switch. | "Hide the 'safety' topic page from Google." |
+| `update_post_seo` | A post's author, share image or hide switch, without touching its text. | "Make Eoin the author of snagging-photos." |
+| `manage_redirects` | Adds and/or removes redirects in one save. | "Redirect /old-page/ to /features/." |
+| `update_site_seo` | Profile links and the AI assistants switch. | "Block AI assistants in robots.txt." |
+| `move_post` | Changes a live post's web address. | "Move snagging-photos to snagging-photo-checklist." |
+
+Author support also appears in `get_blog_context` (lists authors), `check_post` and `publish_post` (optional `author`; leave it out to keep a post's current author).
+
+Things to know:
+
+- **Verification codes are admin-portal only.** `get_seo` shows them as set / not set; Claude can't change them.
+- **Every save is one commit in `lidr-blog`, and it is checked first.** Redirect loops and redirects from live pages are refused. A chain (A → B → C) is saved straight to the final page (A → C), with a warning. Changes that break the SEO rules are refused with the reason.
+- **Moving a post** (`move_post`): the post gets its new address and the old address keeps working, sending readers and Google to the new one. Photos stay where they are. It refuses if the new address is taken (or used to be), is reserved, isn't lowercase words joined by hyphens, or if the post is hidden or already moved.
+- **To undo a change:** in GitHub, open `lidradmin/lidr-blog`, find the commit (Commits on `main`) and click "Revert". The site rebuilds in about 3 minutes.
+
+## 12. Developer notes (SEO)
+
+- **Adding a page to the site:** run `npm run seo:routes` so the SEO page list and reserved addresses include it.
+- **Head snapshot safety net:** `npm run seo:snapshot write out <file.json>` records the SEO tags of a built site (`out/`); `npm run seo:snapshot compare out <file.json>` fails if anything changed. Use it around refactors that should not change SEO output.
+- **`npm run test:admin` needs network** (it loads the editor from the CDN).
+- **Known limits:**
+  - The connector can't see `public/_redirects`, so the site build re-checks redirects against reserved addresses and fails or ignores them there.
+  - The visual tests (`npm run test:visual`) were already failing before this work.
