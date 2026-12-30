@@ -22,6 +22,10 @@ export type PostMeta = {
   draft: boolean;
   redirectTo?: string;
   canonical?: string;
+  author?: string; // author slug from authors.yml
+  shareImage?: string; // e.g. /images/blog/<slug>/share.jpg (only kept with shareImageAlt)
+  shareImageAlt?: string;
+  noindex: boolean; // hide from Google (stays on the blog)
 };
 
 export type ImageRef = {
@@ -46,6 +50,10 @@ export type BuiltPost = {
   canonical?: string;
   ogImage: string; // site-relative path
   source: "current" | "last-good";
+  author?: { slug: string; name: string; role?: string; bio?: string; linkedin?: string; photo?: { url: string; alt: string } };
+  share?: ImageRef;
+  /** Hidden from Google: robots noindex, not in the sitemap or RSS; still listed on the blog. */
+  noindex?: boolean;
 };
 
 export type RetiredPost = { slug: string; redirectTo?: string };

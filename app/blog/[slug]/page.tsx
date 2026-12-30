@@ -6,6 +6,7 @@ import styles from "../../../components/blog/Post.module.css";
 import { getPost, getPosts, getRetired, getRetiredSlugs, getTag, getTags, paramsOrPlaceholder, PLACEHOLDER } from "../../../lib/blog/data";
 import { absolute, blogPostingJsonLd, breadcrumbJsonLd, postUrl } from "../../../lib/blog/jsonld";
 import { blogOpenGraph, blogTwitter, RSS_URL } from "../../../lib/blog/seo";
+import { jsonLd as serialiseJsonLd } from "../../../lib/seo/site";
 import type { BuiltPost, RetiredPost } from "../../../lib/blog/types";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -18,9 +19,10 @@ export function generateStaticParams() {
   return paramsOrPlaceholder("slug", [...getPosts().map((p) => p.slug), ...getRetiredSlugs()]);
 }
 
-/** ogImage is the cover (its own size) or a generated 1200x630 card (per-post, or the generic blog card as fallback). */
+/** ogImage is the custom share image or the cover (their own size), or a generated 1200x630 card (per-post, or the generic blog card as fallback). */
 function shareImage(post: BuiltPost) {
   const url = absolute(post.ogImage);
+  if (post.share && post.ogImage === post.share.src) return { url, width: post.share.width, height: post.share.height, alt: post.share.alt || post.title };
   const alt = post.cover?.alt || post.title;
   if (post.cover && post.ogImage === post.cover.src) return { url, width: post.cover.width, height: post.cover.height, alt };
   if (post.ogImage.startsWith("/images/blog/_og/")) return { url, width: 1200, height: 630, alt };
@@ -56,6 +58,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       images: [image],
     }),
     twitter: blogTwitter(post.title, post.description, image.url),
+    ...(post.noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }
 
@@ -73,7 +76,7 @@ export default async function PostPage({ params }: Props) {
   const jsonLd = [blogPostingJsonLd(post), breadcrumbJsonLd(post, primaryTag)];
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiseJsonLd(jsonLd) }} />
       <PostArticle post={post} tags={getTags()} related={related} />
     </>
   );

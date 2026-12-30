@@ -18,7 +18,7 @@ const esc = (s: string) =>
 const rfc822 = (date: string) => new Date(`${date}T00:00:00Z`).toUTCString();
 
 export function GET() {
-  const posts = getPosts();
+  const posts = getPosts().filter((p) => !p.noindex); // hidden from Google: off the feed too
   const items = posts
     .slice(0, 50)
     .map(

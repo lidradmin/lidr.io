@@ -3,8 +3,9 @@ import { basename, join } from "node:path";
 import { lookupImage, markdownToPlainText, renderMarkdown, type ImageManifest } from "../../lib/blog/markdown";
 import { computeRelated } from "../../lib/blog/related";
 import { RULES } from "../../lib/blog/rules";
-import { EMPTY_BLOG, type BlogData, type BlogReport, type BuiltPost, type PostMeta, type Problem, type RetiredPost, type TagDef } from "../../lib/blog/types";
+import { EMPTY_BLOG, type BlogData, type BlogReport, type BuiltPost, type ImageRef, type PostMeta, type Problem, type RetiredPost, type TagDef } from "../../lib/blog/types";
 import { parsePostFile, parseTags, validatePost } from "../../lib/blog/validate";
+import { SEO_RULES } from "../../lib/seo/rules";
 import type { Author } from "../../lib/seo/types";
 import { deletedPostSlugs, findLastGoodFile, historyVersions } from "./history";
 import { processImages } from "./images";
@@ -36,12 +37,13 @@ const BLOG_PATH = /^\/blog\/([^/?#]+)\/$/;
 export async function buildBlogData(opts: {
   contentDir: string | null;
   publicDir: string;
-  /** Valid authors from authors.yml (used for bylines from Task 10 on). */
+  /** Valid authors from authors.yml (validated, but photos not yet resolved: looked up in the manifest here). */
   authors?: Author[];
 }): Promise<{ data: BlogData; report: BlogReport; manifest: ImageManifest }> {
   const report: BlogReport = { problems: {} };
   if (!opts.contentDir) return { data: structuredClone(EMPTY_BLOG), report, manifest: {} };
   const contentDir = opts.contentDir;
+  const authorsBySlug = new Map((opts.authors ?? []).map((a) => [a.slug, a] as const));
   const add = (key: string, ps: Problem[]) => {
     if (ps.length) (report.problems[key] ??= []).push(...ps);
   };
@@ -171,7 +173,26 @@ export async function buildBlogData(opts: {
       else add(slug, [soft("cover", `Cover photo not found: ${meta.cover}. Upload it again in the editor.`)]);
     }
 
-    let ogImage = cover?.src;
+    let author: BuiltPost["author"];
+    if (meta.author) {
+      const a = authorsBySlug.get(meta.author);
+      if (a) {
+        const photo = a.photo && a.photoAlt ? lookupImage(manifest, a.photo) : undefined;
+        author = { slug: a.slug, name: a.name, role: a.role, bio: a.bio, linkedin: a.linkedin, photo: photo ? { url: photo.src, alt: a.photoAlt ?? "" } : undefined };
+      } else add(slug, [soft("author", `The author "${meta.author}" isn't in the author list, so no byline is shown.`)]);
+    } else if (meta.date >= SEO_RULES.authorExpectedFrom) {
+      add(slug, [soft("author", "Pick an author so readers and Google can see who wrote this post.")]);
+    }
+
+    let share: ImageRef | undefined;
+    if (meta.shareImage) {
+      const img = lookupImage(manifest, meta.shareImage);
+      if (img) share = { ...img, alt: meta.shareImageAlt ?? "" };
+      else add(slug, [soft("shareImage", `Share image not found: ${meta.shareImage}. Upload it again in the editor.`)]);
+    }
+
+    // A custom share image wins over the cover; with neither, a card is generated.
+    let ogImage = share?.src ?? cover?.src;
     if (!ogImage) {
       const unsupported = ogUnsupportedChars(meta.title);
       if (unsupported.length) {
@@ -203,6 +224,9 @@ export async function buildBlogData(opts: {
       canonical: meta.canonical,
       ogImage,
       source,
+      author,
+      share,
+      noindex: meta.noindex || undefined,
     });
   }
 

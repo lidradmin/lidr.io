@@ -120,6 +120,35 @@ describe("validatePost — soft problems keep the post", () => {
   });
 });
 
+describe("validatePost — SEO fields", () => {
+  test("author, share image and noindex are read", () => {
+    const r = run({ ...GOOD, author: "eoin", shareImage: "/images/blog/x/share.jpg", shareImageAlt: "Site", noindex: true });
+    expect(r.meta).toMatchObject({ author: "eoin", shareImage: "/images/blog/x/share.jpg", shareImageAlt: "Site", noindex: true });
+    expect(r.problems).toEqual([]);
+  });
+  test("noindex defaults to false and only true turns it on", () => {
+    expect(run(GOOD).meta?.noindex).toBe(false);
+    expect(run({ ...GOOD, noindex: "yes" }).meta?.noindex).toBe(false);
+  });
+  test("share image without alt is dropped with a soft problem", () => {
+    const r = run({ ...GOOD, shareImage: "/images/blog/x/share.jpg" });
+    expect(r.meta?.shareImage).toBeUndefined();
+    expect(r.meta?.shareImageAlt).toBeUndefined();
+    expect(r.problems).toContainEqual(expect.objectContaining({ level: "soft", field: "shareImageAlt" }));
+  });
+  test("share image alt without an image is not kept", () => {
+    expect(run({ ...GOOD, shareImageAlt: "Site" }).meta?.shareImageAlt).toBeUndefined();
+  });
+  test("an invalid author slug is dropped with a soft problem", () => {
+    const r = run({ ...GOOD, author: "Not A Slug" });
+    expect(r.meta?.author).toBeUndefined();
+    expect(r.problems).toContainEqual(expect.objectContaining({ level: "soft", field: "author" }));
+  });
+  test("a redirect post is never noindex", () => {
+    expect(run({ redirectTo: "/blog/other/", noindex: true }).meta?.noindex).toBe(false);
+  });
+});
+
 describe("validatePost — hardening", () => {
   test.each([
     "/\\evil.com", "/\\/evil.com", "/x\n/evil.com", "/blog/old/ 200", "/x y", "/\t/evil.com",

@@ -223,6 +223,73 @@ describe("covers", () => {
   });
 });
 
+describe("authors, share image, noindex", () => {
+  const withAuthors = (dir: string) =>
+    buildBlogData({
+      contentDir: dir,
+      publicDir: mkdtempSync(join(tmpdir(), "pipe-")),
+      authors: [
+        { slug: "jane-doe", name: "Jane Doe", role: "Site manager", linkedin: "https://www.linkedin.com/in/jane", photo: "/images/blog/authors/jane.jpg", photoAlt: "Jane on site" },
+        { slug: "no-photo", name: "No Photo", photo: "/images/blog/authors/missing.jpg", photoAlt: "x" },
+      ],
+    });
+  const addImage = (dir: string, folder: string, name: string) => {
+    mkdirSync(join(dir, "images", folder), { recursive: true });
+    copyFileSync(join(FIXTURES, "images/welcome-to-the-lidr-blog/cover.jpg"), join(dir, "images", folder, name));
+  };
+  test("unknown author: soft problem and no byline", async () => {
+    const r = await withAuthors(mkContent({ "a.md": post("A", "author: someone-else\n") }));
+    expect(r.data.posts[0].author).toBeUndefined();
+    expect(msgs(r.report, "a")).toContain('The author "someone-else" isn\'t in the author list, so no byline is shown.');
+  });
+  test("known author is resolved, photo looked up in the image manifest", async () => {
+    const dir = mkContent({ "a.md": post("A", "author: jane-doe\n"), "b.md": post("B", "author: no-photo\n") });
+    addImage(dir, "authors", "jane.jpg");
+    const r = await withAuthors(dir);
+    const a = r.data.posts.find((p) => p.slug === "a")!;
+    expect(a.author).toMatchObject({ slug: "jane-doe", name: "Jane Doe", role: "Site manager", linkedin: "https://www.linkedin.com/in/jane" });
+    expect(a.author?.photo).toEqual({ url: "/images/blog/authors/jane-1600.jpg", alt: "Jane on site" });
+    const b = r.data.posts.find((p) => p.slug === "b")!;
+    expect(b.author?.name).toBe("No Photo");
+    expect(b.author?.photo).toBeUndefined();
+    expect((r.report.problems["a"] ?? []).filter((x) => x.field === "author")).toEqual([]);
+  });
+  test("share image becomes the ogImage and no card is generated", async () => {
+    const dir = mkContent({ "a.md": post("A", "shareImage: /images/blog/a/share.jpg\nshareImageAlt: A site\n") });
+    addImage(dir, "a", "share.jpg");
+    const publicDir = mkdtempSync(join(tmpdir(), "pipe-"));
+    const r = await buildBlogData({ contentDir: dir, publicDir });
+    const p = r.data.posts[0];
+    expect(p.share).toMatchObject({ src: "/images/blog/a/share-1600.jpg", alt: "A site" });
+    expect(p.ogImage).toBe("/images/blog/a/share-1600.jpg");
+    expect(existsSync(join(publicDir, "images/blog/_og/a.png"))).toBe(false);
+  });
+  test("share image wins over the cover", async () => {
+    const dir = mkContent({ "a.md": post("A", "cover: /images/blog/a/cover.jpg\ncoverAlt: c\nshareImage: /images/blog/a/share.jpg\nshareImageAlt: s\n") });
+    addImage(dir, "a", "cover.jpg");
+    addImage(dir, "a", "share.jpg");
+    const p = (await build(dir)).data.posts[0];
+    expect(p.cover?.src).toBe("/images/blog/a/cover-1600.jpg");
+    expect(p.ogImage).toBe("/images/blog/a/share-1600.jpg");
+  });
+  test("missing share image: soft problem, generated card stays", async () => {
+    const r = await build(mkContent({ "a.md": post("A", "shareImage: /images/blog/a/nope.jpg\nshareImageAlt: s\n") }));
+    expect(r.data.posts[0].share).toBeUndefined();
+    expect(r.data.posts[0].ogImage).toBe("/images/blog/_og/a.png");
+    expect(msgs(r.report, "a")).toContain("Share image not found: /images/blog/a/nope.jpg. Upload it again in the editor.");
+  });
+  test("a post dated from 2027-01-01 without an author gets a soft problem; older posts don't", async () => {
+    const r = await build(mkContent({ "new.md": post("New").replace("2026-11-10", "2027-01-02"), "old.md": post("Old") }));
+    expect(msgs(r.report, "new")).toContain("Pick an author so readers and Google can see who wrote this post.");
+    expect((r.report.problems["old"] ?? []).filter((x) => x.field === "author")).toEqual([]);
+  });
+  test("noindex: true is carried to the built post; others have no noindex key", async () => {
+    const r = await build(mkContent({ "a.md": post("A", "noindex: true\n"), "b.md": post("B") }));
+    expect(r.data.posts.find((p) => p.slug === "a")!.noindex).toBe(true);
+    expect("noindex" in JSON.parse(JSON.stringify(r.data.posts.find((p) => p.slug === "b")))).toBe(false);
+  });
+});
+
 describe("last-good and tags history", () => {
   function repo() {
     const dir = mkContent({});

@@ -123,7 +123,7 @@ export function validatePost(input: {
   }
   if (redirectTo && p.length === 0) {
     return {
-      meta: { slug, title: title || slug, description: "", date: date ?? "", tags: [], draft: false, redirectTo },
+      meta: { slug, title: title || slug, description: "", date: date ?? "", tags: [], draft: false, redirectTo, noindex: false },
       problems: [],
     };
   }
@@ -196,6 +196,19 @@ export function validatePost(input: {
     p.push(soft("coverAlt", "The cover photo has no description (alt text). Describe what the photo shows so screen readers can understand it."));
   }
 
+  let author = str(data.author) || undefined;
+  if (author && !RULES.slugPattern.test(author)) {
+    p.push(soft("author", "The author isn't from the author list, so no byline is shown. Pick an author in the editor."));
+    author = undefined;
+  }
+  let shareImage = str(data.shareImage) || undefined;
+  const shareImageAlt = str(data.shareImageAlt) || undefined;
+  if (shareImage && !shareImageAlt) {
+    p.push(soft("shareImageAlt", "The share image has no description (alt text), so the automatic share image is used. Describe what the photo shows."));
+    shareImage = undefined;
+  }
+  const noindex = data.noindex === true;
+
   if (redirectBad) {
     p.push(soft("redirectTo", "The redirect must be a path on lidr.io such as /blog/other/, and not this post's own address. It was ignored."));
   }
@@ -247,6 +260,10 @@ export function validatePost(input: {
       draft,
       redirectTo: undefined,
       canonical,
+      author,
+      shareImage,
+      shareImageAlt: shareImage ? shareImageAlt : undefined,
+      noindex,
     },
     problems: p,
   };

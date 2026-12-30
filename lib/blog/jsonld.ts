@@ -16,7 +16,14 @@ export function blogPostingJsonLd(post: BuiltPost) {
     image: absolute(post.ogImage),
     datePublished: post.date,
     dateModified: post.updated ?? post.date,
-    author: ORG,
+    author: post.author
+      ? {
+          "@type": "Person",
+          name: post.author.name,
+          ...(post.author.role ? { jobTitle: post.author.role } : {}),
+          ...(post.author.linkedin ? { sameAs: [post.author.linkedin] } : {}),
+        }
+      : ORG,
     publisher: { ...ORG, logo: { "@type": "ImageObject", url: LOGO_URL } },
     mainEntityOfPage: { "@type": "WebPage", "@id": post.canonical ?? postUrl(post.slug) },
   };

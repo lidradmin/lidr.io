@@ -16,7 +16,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const blog: MetadataRoute.Sitemap = posts.length
     ? [
         { url: `${BASE}/blog/`, lastModified: posts[0].updated ?? posts[0].date, changeFrequency: "weekly", priority: 0.7 },
-        ...posts.map((p) => ({
+        // A post hidden from Google stays on the blog (and its tag pages) but leaves the sitemap.
+        ...posts.filter((p) => !p.noindex).map((p) => ({
           url: `${BASE}/blog/${p.slug}/`,
           lastModified: p.updated ?? p.date,
           changeFrequency: "monthly" as const,

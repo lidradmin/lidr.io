@@ -24,6 +24,12 @@ export function PostArticle({ post, tags, related }: Props) {
         <header className={styles.header}>
           <h1 className={styles.title}>{post.title}</h1>
           <div className={styles.bar} aria-hidden="true" />
+          {post.author && (
+            <p className={styles.byline}>
+              By {post.author.name}
+              {post.author.role ? `, ${post.author.role}` : ""}
+            </p>
+          )}
           <div className={styles.meta}>
             <time dateTime={post.date}>{formatDate(post.date)}</time>
             {post.updated && (

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { blogPostingJsonLd, breadcrumbJsonLd } from "./jsonld";
+import { jsonLd } from "../seo/site";
 import type { BuiltPost } from "./types";
 
 const post: BuiltPost = {
@@ -46,4 +47,20 @@ test("breadcrumb without a tag has 2 items with positions and URLs", () => {
     { "@type": "ListItem", position: 1, name: "Blog", item: "https://lidr.io/blog/" },
     { "@type": "ListItem", position: 2, name: "T", item: "https://lidr.io/blog/p/" },
   ]);
+});
+
+test("a post with an author names a Person with job title and LinkedIn", () => {
+  const j = blogPostingJsonLd({ ...post, author: { slug: "jane", name: "Jane Doe", role: "Site manager", linkedin: "https://www.linkedin.com/in/jane", photo: { url: "/x.jpg", alt: "x" } } });
+  expect(j.author).toEqual({ "@type": "Person", name: "Jane Doe", jobTitle: "Site manager", sameAs: ["https://www.linkedin.com/in/jane"] });
+  expect(j.publisher).toMatchObject({ "@type": "Organization", name: "Lidr.io" });
+});
+
+test("an author without role or LinkedIn is a Person with just a name", () => {
+  expect(blogPostingJsonLd({ ...post, author: { slug: "jane", name: "Jane Doe" } }).author).toEqual({ "@type": "Person", name: "Jane Doe" });
+});
+
+test("an author name can't close the JSON-LD script tag", () => {
+  const html = jsonLd([blogPostingJsonLd({ ...post, author: { slug: "x", name: "</script><script>alert(1)</script>" } })]);
+  expect(html).not.toContain("<");
+  expect(JSON.parse(html)[0].author.name).toBe("</script><script>alert(1)</script>");
 });

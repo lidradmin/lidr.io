@@ -45,6 +45,12 @@
   margin: var(--space-20) 0;
 }
 
+.byline {
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+
 .meta {
   display: flex;
   flex-wrap: wrap;
