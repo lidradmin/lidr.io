@@ -100,6 +100,17 @@
     var mins = Math.max(1, Math.ceil((reset - Date.now()) / 60000));
     return isNaN(mins) ? " GitHub has had too many checks from your network." : " GitHub has had too many checks from your network; try again in " + plural(mins, "minute") + ".";
   }
+  // Paths in lidr-blog that rebuild the site (keep in step with its .github/workflows/publish.yml).
+  var SITE_PATHS = /^(posts\/|images\/|seo\/|tags\.yml$|authors\.yml$)/;
+  // true / false: whether commits after `base` on main touch the site's files. null: unknown
+  // (compare failed, e.g. history rewritten or rate-limited, or GitHub cut the file list short).
+  function siteChanged(base) {
+    return getJson("https://api.github.com/repos/" + REPO + "/compare/" + encodeURIComponent(base) + "...main").then(function (cmp) {
+      var files = (cmp && cmp.files) || [];
+      if (cmp.status !== "ahead" || files.length >= 300) return null;
+      return files.some(function (f) { return SITE_PATHS.test(String(f.filename)); });
+    }, function () { return null; });
+  }
   function check() {
     clearTimeout(timer);
     show("checking", "Checking…");
@@ -113,12 +124,21 @@
         var msg = "\u201c" + String(latest.commit.message).split("\n")[0] + "\u201d";
         if (built.contentCommit === latest.sha) {
           show("live", "Live: the latest change, " + msg + " (saved " + ago(date) + "), is on lidr.io.");
-        } else if (Date.now() - new Date(date).getTime() < BUILDING_MS) {
-          show("building", "Publishing: " + msg + " (saved " + ago(date) + ") is on its way. This page checks again every minute.");
-          if (rechecks++ < MAX_RECHECKS) timer = setTimeout(check, RECHECK_MS);
-        } else {
-          show("stuck", "Not live yet: " + msg + " was saved " + ago(date) + " but isn't on lidr.io. Tell a developer.");
+          return;
         }
+        // Newer commits exist. Only some files rebuild the site (lidr-blog's publish.yml paths);
+        // if none of the newer commits touched them, the live site is already up to date.
+        // At most one more GitHub call; if it fails, judge by the newest commit's time.
+        return siteChanged(built.contentCommit).then(function (changed) {
+          if (changed === false) {
+            show("live", "Live: The site is up to date. Recent changes didn't affect the site.");
+          } else if (Date.now() - new Date(date).getTime() < BUILDING_MS) {
+            show("building", "Publishing: " + msg + " (saved " + ago(date) + ") is on its way. This page checks again every minute.");
+            if (rechecks++ < MAX_RECHECKS) timer = setTimeout(check, RECHECK_MS);
+          } else {
+            show("stuck", "Not live yet: " + msg + " was saved " + ago(date) + " but isn't on lidr.io. Tell a developer.");
+          }
+        });
       });
     }).catch(function (err) {
       show("error", "Live status couldn't be checked right now." + (rateLimitText(err) || " Try again in a few minutes."));

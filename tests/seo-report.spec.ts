@@ -13,21 +13,35 @@ const SHOTS_DIR = process.env.SEO_SHOTS_DIR ?? "test-results/seo-shots";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const CORS = { "access-control-allow-origin": "*", "access-control-expose-headers": "x-ratelimit-remaining, x-ratelimit-reset" };
 
-async function mockGitHub(page: Page, opts: { sha?: string; minutesAgo?: number; status?: number; headers?: Record<string, string> } = {}) {
-  let calls = 0;
+type GitHubOpts = {
+  sha?: string;
+  minutesAgo?: number;
+  status?: number;
+  headers?: Record<string, string>;
+  // Files changed between the built content commit and main (the compare call).
+  files?: string[];
+  compareStatus?: number;
+};
+async function mockGitHub(page: Page, opts: GitHubOpts = {}) {
+  const urls: string[] = [];
   await page.route("https://api.github.com/**", (route) => {
-    calls++;
+    const url = route.request().url();
+    urls.push(url);
     if (opts.status) return route.fulfill({ status: opts.status, headers: { ...CORS, ...opts.headers }, json: { message: "API rate limit exceeded" } });
+    if (url.includes("/compare/")) {
+      if (opts.compareStatus) return route.fulfill({ status: opts.compareStatus, headers: CORS, json: { message: "Not Found" } });
+      return route.fulfill({ headers: CORS, json: { status: "ahead", files: (opts.files ?? ["posts/new-post.md"]).map((filename) => ({ filename })) } });
+    }
     const date = new Date(Date.now() - (opts.minutesAgo ?? 3) * 60_000).toISOString();
     return route.fulfill({ headers: CORS, json: { sha: opts.sha ?? SHA, commit: { message: "Update Pricing page\n\nlonger body", committer: { date } } } });
   });
-  return () => calls;
+  return { calls: () => urls.length, urls: () => urls };
 }
 const mockBuild = (page: Page, contentCommit: string | null) =>
   page.route("**/build.json", (route) => route.fulfill({ json: { contentCommit, siteCommit: "x", builtAt: new Date().toISOString() } }));
 
 test("SEO report lists fixture problems with Fix links; no content commit → live status unknown", async ({ page }) => {
-  const githubCalls = await mockGitHub(page);
+  const github = await mockGitHub(page);
   await page.goto("/admin/seo/");
   await expect(page.locator("#must li").first()).toContainText("/loop-a/");
   await expect(page.locator("#must a").first()).toHaveAttribute("href", "/admin/#/collections/seo-redirects/entries/loop-a");
@@ -35,10 +49,14 @@ test("SEO report lists fixture problems with Fix links; no content commit → li
   await expect(chain).toBeVisible();
   await expect(chain.locator("a")).toHaveAttribute("href", "/admin/#/collections/seo-redirects/entries/broken-chain");
   await expect(page.locator("#hidden")).toContainText("Terms of service");
+  // Post SEO problems from the blog build (here an unknown author) are listed too, not only in the GitHub issue.
+  const author = page.locator("#should li", { hasText: "/blog/soft-problems-example/" });
+  await expect(author).toContainText("isn't in the author list");
+  await expect(author.locator("a")).toHaveAttribute("href", "/admin/#/collections/blog/entries/soft-problems-example");
   await expect(page.locator("#redirects")).toContainText("/older-features/");
   await expect(page.locator("#site")).toContainText("Blocked");
   await expect(page.locator("#status")).toContainText("Live status unknown");
-  expect(githubCalls()).toBe(0);
+  expect(github.calls()).toBe(0);
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });
@@ -65,19 +83,40 @@ test("live: the build has the latest change (message and relative time, no commi
   }
 });
 
-test("publishing: a newer change saved under 10 minutes ago", async ({ page }) => {
+test("publishing: a newer change to the site's content saved under 10 minutes ago", async ({ page }) => {
   await mockBuild(page, "a".repeat(40));
-  await mockGitHub(page, { minutesAgo: 2 });
+  const github = await mockGitHub(page, { minutesAgo: 2, files: ["README.md", "posts/new-post.md"] });
   await page.goto("/admin/seo/");
   await expect(page.locator("#status")).toContainText("Publishing");
+  expect(github.urls()).toContain(`https://api.github.com/repos/lidradmin/lidr-blog/compare/${"a".repeat(40)}...main`);
+  expect(github.calls()).toBe(2);
 });
 
-test("not live yet: a newer change saved over 10 minutes ago", async ({ page }) => {
+test("not live yet: a newer change to the site's content saved over 10 minutes ago", async ({ page }) => {
   await mockBuild(page, "a".repeat(40));
-  await mockGitHub(page, { minutesAgo: 30 });
+  await mockGitHub(page, { minutesAgo: 30, files: ["seo/pages/pricing.yml"] });
   await page.goto("/admin/seo/");
   await expect(page.locator("#status")).toContainText("Not live yet");
   await expect(page.locator("#status")).toContainText("Tell a developer");
+});
+
+test("live: newer commits only touched files the site doesn't use (README, docs, workflows)", async ({ page }) => {
+  await mockBuild(page, "a".repeat(40));
+  const github = await mockGitHub(page, { minutesAgo: 30, files: ["README.md", "docs/claude-connector.md", ".github/workflows/check.yml"] });
+  await page.goto("/admin/seo/");
+  const status = page.locator("#status");
+  await expect(status).toContainText("Live");
+  await expect(status).toContainText("The site is up to date. Recent changes didn't affect the site.");
+  await expect(status).not.toContainText("Tell a developer");
+  await expect(page.locator("#status-card")).toHaveClass(/\blive\b/);
+  expect(github.calls()).toBe(2);
+});
+
+test("compare fails (e.g. history rewritten) → falls back to the saved time", async ({ page }) => {
+  await mockBuild(page, "a".repeat(40));
+  await mockGitHub(page, { minutesAgo: 30, compareStatus: 404 });
+  await page.goto("/admin/seo/");
+  await expect(page.locator("#status")).toContainText("Not live yet");
 });
 
 test("rate-limited by GitHub → couldn't be checked, with a Check again button", async ({ page }) => {
