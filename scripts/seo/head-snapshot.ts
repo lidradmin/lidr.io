@@ -10,10 +10,22 @@ import { join, relative } from "node:path";
 export type Snapshot = Record<string, string[]>;
 
 const SEO_TAG = /<title>[\s\S]*?<\/title>|<meta\s+(?:name|property)="[^"]*"[^>]*\/?>|<link\s+rel="(?:canonical|alternate)"[^>]*\/?>|<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
+const LD_JSON = /<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
 
+/**
+ * `<html lang>`, then the SEO tags in <head> (in order), then any JSON-LD
+ * rendered in <body> (blog posts put their BlogPosting there), in order.
+ */
 export function extractHead(html: string): string[] {
-  const head = /<head>([\s\S]*?)<\/head>/.exec(html)?.[1] ?? "";
-  return head.match(SEO_TAG) ?? [];
+  const lang = /<html\b[^>]*\slang="([^"]*)"/.exec(html)?.[1];
+  const headMatch = /<head>([\s\S]*?)<\/head>/.exec(html);
+  const head = headMatch?.[1] ?? "";
+  const rest = headMatch ? html.slice(headMatch.index + headMatch[0].length) : html;
+  return [
+    ...(lang !== undefined ? [`<html lang="${lang}">`] : []),
+    ...(head.match(SEO_TAG) ?? []),
+    ...(rest.match(LD_JSON) ?? []),
+  ];
 }
 
 function walk(dir: string, out: string[] = []): string[] {

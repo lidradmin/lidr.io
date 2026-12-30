@@ -16,6 +16,18 @@ describe("head snapshot", () => {
     ]);
   });
 
+  test("extractHead adds html lang and ld+json from the body, in document order", () => {
+    const html = `<!DOCTYPE html><html lang="en-GB"><head><title>T</title><script type="application/ld+json">{"h":1}</script><meta name="description" content="D"/></head><body><meta name="description" content="not-in-head"/><title>no</title><article><script type="application/ld+json">{"b":1}</script></article><script type="application/ld+json">{"b":2}</script></body></html>`;
+    expect(extractHead(html)).toEqual([
+      '<html lang="en-GB">',
+      "<title>T</title>",
+      '<script type="application/ld+json">{"h":1}</script>',
+      '<meta name="description" content="D"/>',
+      '<script type="application/ld+json">{"b":1}</script>',
+      '<script type="application/ld+json">{"b":2}</script>',
+    ]);
+  });
+
   test("snapshotOut covers html, robots, sitemap (no lastmod), redirects, rss", () => {
     const out = mkdtempSync(join(tmpdir(), "snap-"));
     mkdirSync(join(out, "pricing"));
