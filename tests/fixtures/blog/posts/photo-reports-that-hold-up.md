@@ -4,6 +4,7 @@ description: What makes a site photo report credible months later, from timestam
 date: 2026-11-10
 updated: 2026-11-15
 tags: [reporting, site-photos]
+author: eoin
 ---
 A report is only as good as the photos behind it.
 

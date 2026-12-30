@@ -1,0 +1,5 @@
+aiCrawlers: block
+verification:
+  google: abcdefghijklmnopqrstuvwxyz12
+profiles:
+  x: https://x.com/lidr
