@@ -1,0 +1,118 @@
+// scripts/seo/build.ts
+import { absolute } from "../../lib/blog/jsonld";
+import { lookupImage, type ImageManifest } from "../../lib/blog/markdown";
+import type { BlogData, Problem } from "../../lib/blog/types";
+import { parseSeoFiles } from "../../lib/seo/parse";
+import { ROUTES } from "../../lib/seo/routes.generated";
+import type { PageKey } from "../../lib/seo/rules";
+import { EMPTY_SEO, type Author, type SeoData, type SeoIssue } from "../../lib/seo/types";
+import { validateAuthors, validateSeo } from "../../lib/seo/validate";
+import { contentCommit, readSeoFiles } from "./load";
+
+type ParsedSeo = ReturnType<typeof parseSeoFiles>;
+
+const COLLECTION_LABEL: Record<SeoIssue["target"]["collection"], string> = {
+  "seo-pages": "SEO → Pages",
+  "seo-redirects": "SEO → Redirects",
+  "seo-settings": "SEO → Site settings",
+  settings: "Settings",
+  blog: "Blog posts",
+};
+
+export function buildSeoData(input: {
+  parsed: ParsedSeo;
+  blog: BlogData;
+  manifest: ImageManifest;
+  commit: string | null;
+}): { seo: SeoData; issues: SeoIssue[] } {
+  const ctx = {
+    routes: ROUTES,
+    postSlugs: input.blog.posts.map((p) => p.slug),
+    topicSlugs: input.blog.tags.map((t) => t.slug),
+    retired: input.blog.redirects,
+  };
+  const { valid, issues } = validateSeo(input.parsed.content, ctx);
+  issues.unshift(...input.parsed.issues);
+  const images: SeoData["images"] = {};
+  const resolve = (path: string | undefined, onMissing: () => void) => {
+    if (!path) return;
+    const img = lookupImage(input.manifest, path);
+    if (img) images[path] = { url: absolute(img.src), width: img.width, height: img.height };
+    else onMissing();
+  };
+  for (const [key, o] of Object.entries(valid.pages) as [PageKey, NonNullable<SeoData["pages"][PageKey]>][]) {
+    resolve(o.shareImage, () => {
+      issues.push({ severity: "warning", message: `The share image for ${key} wasn't found. Upload it again in the admin portal.`, target: { collection: "seo-pages", entry: key, field: "shareImage" } });
+      delete o.shareImage;
+      delete o.shareImageAlt;
+      if (!Object.keys(o).length) delete valid.pages[key];
+    });
+  }
+  resolve(valid.site.defaultShareImage, () => {
+    issues.push({ severity: "warning", message: "The default share image wasn't found. Upload it again in the admin portal.", target: { collection: "seo-settings", entry: "site", field: "defaultShareImage" } });
+    delete valid.site.defaultShareImage;
+    delete valid.site.defaultShareImageAlt;
+  });
+  for (const a of valid.authors) {
+    resolve(a.photo, () => {
+      issues.push({ severity: "warning", message: `${a.name}'s photo wasn't found. Upload it again in Settings → Authors.`, target: { collection: "settings", entry: "authors", field: `${a.slug}.photo` } });
+      delete a.photo;
+      delete a.photoAlt;
+    });
+  }
+  return {
+    seo: { pages: valid.pages, redirects: valid.redirects.map(({ from, to }) => ({ from, to })), site: valid.site, authors: valid.authors, images, contentCommit: input.commit },
+    issues,
+  };
+}
+
+/** SEO issues as blog report problems (key "_seo"), so the existing notifier tells the owner. */
+export function seoProblems(issues: SeoIssue[]): Problem[] {
+  return issues.map((i) => ({
+    level: "soft",
+    field: [COLLECTION_LABEL[i.target.collection], i.target.entry, i.target.field].filter(Boolean).join(" → "),
+    message: i.message,
+  }));
+}
+
+// ---- Build wrappers (used by scripts/blog/prepare.ts). SEO must never fail the blog build:
+// any unexpected error becomes one soft "_seo" problem and the site keeps its default SEO.
+
+export type SeoRead = { parsed: ParsedSeo | null; authors: Author[]; error?: unknown };
+export type SeoBuild = { seo: SeoData; issues: SeoIssue[]; problems: Problem[] };
+
+const crashed = (err: unknown): SeoBuild => ({
+  seo: structuredClone(EMPTY_SEO),
+  issues: [],
+  problems: [
+    {
+      level: "soft",
+      field: "SEO",
+      message: "The SEO settings couldn't be processed, so the site's default titles, descriptions and redirects are used. The site owner needs to look at this.",
+      detail: err instanceof Error ? err.message : String(err),
+    },
+  ],
+});
+
+/** Step 1 (before the blog build, which needs the authors). No content dir → nothing to read. */
+export function readSeoForBuild(contentDir: string | null): SeoRead {
+  if (!contentDir) return { parsed: null, authors: [] };
+  try {
+    const parsed = parseSeoFiles(readSeoFiles(contentDir));
+    return { parsed, authors: validateAuthors(parsed.content.authors).valid };
+  } catch (error) {
+    return { parsed: null, authors: [], error };
+  }
+}
+
+/** Step 2 (after the blog build): validate against the built blog. Never throws. */
+export function finishSeoForBuild(read: SeoRead, input: { contentDir: string | null; blog: BlogData; manifest: ImageManifest }): SeoBuild {
+  if (read.error !== undefined) return crashed(read.error);
+  if (!read.parsed || !input.contentDir) return { seo: structuredClone(EMPTY_SEO), issues: [], problems: [] };
+  try {
+    const { seo, issues } = buildSeoData({ parsed: read.parsed, blog: input.blog, manifest: input.manifest, commit: contentCommit(input.contentDir) });
+    return { seo, issues, problems: seoProblems(issues) };
+  } catch (err) {
+    return crashed(err);
+  }
+}

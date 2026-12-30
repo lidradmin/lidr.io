@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { lookupImage, markdownToPlainText, renderMarkdown } from "../../lib/blog/markdown";
+import { lookupImage, markdownToPlainText, renderMarkdown, type ImageManifest } from "../../lib/blog/markdown";
 import { computeRelated } from "../../lib/blog/related";
 import { RULES } from "../../lib/blog/rules";
 import { EMPTY_BLOG, type BlogData, type BlogReport, type BuiltPost, type PostMeta, type Problem, type RetiredPost, type TagDef } from "../../lib/blog/types";
 import { parsePostFile, parseTags, validatePost } from "../../lib/blog/validate";
+import type { Author } from "../../lib/seo/types";
 import { deletedPostSlugs, findLastGoodFile, historyVersions } from "./history";
 import { processImages } from "./images";
 import { ogUnsupportedChars, renderOgImage } from "./og";
@@ -35,9 +36,11 @@ const BLOG_PATH = /^\/blog\/([^/?#]+)\/$/;
 export async function buildBlogData(opts: {
   contentDir: string | null;
   publicDir: string;
-}): Promise<{ data: BlogData; report: BlogReport }> {
+  /** Valid authors from authors.yml (used for bylines from Task 10 on). */
+  authors?: Author[];
+}): Promise<{ data: BlogData; report: BlogReport; manifest: ImageManifest }> {
   const report: BlogReport = { problems: {} };
-  if (!opts.contentDir) return { data: structuredClone(EMPTY_BLOG), report };
+  if (!opts.contentDir) return { data: structuredClone(EMPTY_BLOG), report, manifest: {} };
   const contentDir = opts.contentDir;
   const add = (key: string, ps: Problem[]) => {
     if (ps.length) (report.problems[key] ??= []).push(...ps);
@@ -315,5 +318,5 @@ export async function buildBlogData(opts: {
   }
   const retiredList = [...retired.values()].sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
 
-  return { data: { enabled: true, posts, tags: tagPages, redirects: finalRedirects, retired: retiredList }, report };
+  return { data: { enabled: true, posts, tags: tagPages, redirects: finalRedirects, retired: retiredList }, report, manifest };
 }

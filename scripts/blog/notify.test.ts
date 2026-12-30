@@ -131,7 +131,14 @@ describe("notify", () => {
     expect(renderBody("p", withUpdated, ctx)).toContain("Set Last updated.");
   });
 
-  test("only _tags/_content/_images are setup keys; other underscore keys are posts", () => {
+  test("an _seo problem goes into the setup issue, assigned to the owner", () => {
+    const open: OpenIssue[] = [];
+    const actions = planActions({ problems: { _seo: [{ level: "soft", field: "SEO → Pages → about → title", message: "Title too long." }] } }, open, ctx);
+    expect(actions).toEqual([expect.objectContaining({ kind: "create", key: "_setup", title: "Blog setup needs attention", assignees: ["boss"] })]);
+    expect((actions[0] as { body: string }).body).toContain("Title too long.");
+  });
+
+  test("only _tags/_content/_images/_seo are setup keys; other underscore keys are posts", () => {
     const g = groupProblems({ problems: { _content: [{ level: "soft", field: "a", message: "b" }], _weird: [{ level: "soft", field: "a", message: "b" }] } });
     expect(Object.keys(g).sort()).toEqual(["_setup", "_weird"]);
   });

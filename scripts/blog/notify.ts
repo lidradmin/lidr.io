@@ -12,7 +12,7 @@ import type { BlogReport, Problem } from "../../lib/blog/types";
  */
 export const LABEL = "blog-check";
 const BOT = "github-actions[bot]";
-const SETUP_KEYS = new Set(["_tags", "_content", "_images"]);
+const SETUP_KEYS = new Set(["_tags", "_content", "_images", "_seo"]);
 const MAX_TEXT = 300;
 const MAX_BULLETS = 30;
 const MAX_BODY = 60000;

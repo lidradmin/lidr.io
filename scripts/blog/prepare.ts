@@ -6,6 +6,7 @@ import { staleUpdatedProblems } from "./changes";
 import { buildCmsConfig, DEFAULT_CMS_OPTIONS } from "./cms-config";
 import { RULES } from "../../lib/blog/rules";
 import { renderOgImage } from "./og";
+import { finishSeoForBuild, readSeoForBuild } from "../seo/build";
 import { buildBlogData, countProblems, formatProblems } from "./pipeline";
 import { resolveContentDir } from "./source";
 import { splitForSlug, strictFailures } from "./strict";
@@ -35,13 +36,18 @@ async function main() {
     rmSync(join(cwd, ".blog"), { recursive: true, force: true });
   }
 
+  // SEO overrides (seo/, authors.yml) can never fail the build: any error becomes a soft
+  // "_seo" problem and the site keeps its default SEO (EMPTY_SEO).
+  const seoRead = readSeoForBuild(contentDir);
   let result;
   try {
-    result = await buildBlogData({ contentDir, publicDir });
+    result = await buildBlogData({ contentDir, publicDir, authors: seoRead.authors });
   } finally {
     if (check) rmSync(publicDir, { recursive: true, force: true });
   }
-  const { data, report } = result;
+  const { data, report, manifest } = result;
+  const seoResult = finishSeoForBuild(seoRead, { contentDir, blog: data, manifest });
+  if (seoResult.problems.length) report.problems._seo = seoResult.problems;
 
   const si = process.argv.indexOf("--since");
   const since = si >= 0 ? process.argv[si + 1] : undefined;
@@ -55,6 +61,8 @@ async function main() {
     mkdirSync(join(cwd, ".blog"), { recursive: true });
     writeFileSync(join(cwd, ".blog/data.json"), JSON.stringify(data));
     writeFileSync(join(cwd, ".blog/report.json"), JSON.stringify(report, null, 2));
+    writeFileSync(join(cwd, ".blog/seo.json"), JSON.stringify(seoResult.seo));
+    writeFileSync(join(cwd, ".blog/seo-issues.json"), JSON.stringify(seoResult.issues, null, 2));
     // Default share image for the index, page-N and tag pages. Always rendered (even when the
     // blog is disabled) because /blog/ links it; a failure here is a code bug, so let it throw.
     const ogDir = join(publicDir, "images", "blog", "_og");

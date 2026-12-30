@@ -97,6 +97,12 @@ test("formatProblems lists every problem with detail, countProblems counts them"
 test("disabled blog returns empty data", async () => {
   const r = await buildBlogData({ contentDir: null, publicDir: mkdtempSync(join(tmpdir(), "pipe-")) });
   expect(r.data).toEqual({ enabled: false, posts: [], tags: [], redirects: [], retired: [] });
+  expect(r.manifest).toEqual({});
+});
+
+test("the image manifest is returned for the SEO build", async () => {
+  const r = await buildBlogData({ contentDir: FIXTURES, publicDir: mkdtempSync(join(tmpdir(), "pipe-")), authors: [] });
+  expect(r.manifest["/images/blog/welcome-to-the-lidr-blog/cover.jpg"]).toMatchObject({ src: "/images/blog/welcome-to-the-lidr-blog/cover-1600.jpg" });
 });
 
 test("Cyrillic title without a cover gets the share-image soft problem", async () => {
