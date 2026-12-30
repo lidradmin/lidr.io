@@ -8,6 +8,7 @@ import type { PageKey } from "../../lib/seo/rules";
 import { EMPTY_SEO, type Author, type SeoData, type SeoIssue } from "../../lib/seo/types";
 import { validateAuthors, validateSeo } from "../../lib/seo/validate";
 import { contentCommit, readSeoFiles } from "./load";
+import { listRoutes } from "./routes";
 
 type ParsedSeo = ReturnType<typeof parseSeoFiles>;
 
@@ -24,9 +25,11 @@ export function buildSeoData(input: {
   blog: BlogData;
   manifest: ImageManifest;
   commit: string | null;
+  /** The live page list; defaults to the generated ROUTES. */
+  routes?: readonly string[];
 }): { seo: SeoData; issues: SeoIssue[] } {
   const ctx = {
-    routes: ROUTES,
+    routes: input.routes ?? ROUTES,
     postSlugs: input.blog.posts.map((p) => p.slug),
     topicSlugs: input.blog.tags.map((t) => t.slug),
     retired: input.blog.redirects,
@@ -78,7 +81,7 @@ export function seoProblems(issues: SeoIssue[]): Problem[] {
 // ---- Build wrappers (used by scripts/blog/prepare.ts). SEO must never fail the blog build:
 // any unexpected error becomes one soft "_seo" problem and the site keeps its default SEO.
 
-export type SeoRead = { parsed: ParsedSeo | null; authors: Author[]; error?: unknown };
+export type SeoRead = { parsed: ParsedSeo | null; authors: Author[]; error?: unknown; unreadable?: string[] };
 export type SeoBuild = { seo: SeoData; issues: SeoIssue[]; problems: Problem[] };
 
 const crashed = (err: unknown): SeoBuild => ({
@@ -98,20 +101,33 @@ const crashed = (err: unknown): SeoBuild => ({
 export function readSeoForBuild(contentDir: string | null): SeoRead {
   if (!contentDir) return { parsed: null, authors: [] };
   try {
-    const parsed = parseSeoFiles(readSeoFiles(contentDir));
-    return { parsed, authors: validateAuthors(parsed.content.authors).valid };
+    const { files, unreadable } = readSeoFiles(contentDir);
+    const parsed = parseSeoFiles(files);
+    return { parsed, authors: validateAuthors(parsed.content.authors).valid, unreadable };
   } catch (error) {
     return { parsed: null, authors: [], error };
   }
 }
 
-/** Step 2 (after the blog build): validate against the built blog. Never throws. */
-export function finishSeoForBuild(read: SeoRead, input: { contentDir: string | null; blog: BlogData; manifest: ImageManifest }): SeoBuild {
+/** Step 2 (after the blog build): validate against the built blog. Never throws. `appDir` is the site's app/ folder, used to spot a stale page list. */
+export function finishSeoForBuild(read: SeoRead, input: { contentDir: string | null; blog: BlogData; manifest: ImageManifest; appDir?: string }): SeoBuild {
   if (read.error !== undefined) return crashed(read.error);
   if (!read.parsed || !input.contentDir) return { seo: structuredClone(EMPTY_SEO), issues: [], problems: [] };
   try {
-    const { seo, issues } = buildSeoData({ parsed: read.parsed, blog: input.blog, manifest: input.manifest, commit: contentCommit(input.contentDir) });
-    return { seo, issues, problems: seoProblems(issues) };
+    const extra: Problem[] = (read.unreadable ?? []).map((f) => ({
+      level: "soft",
+      field: `SEO → ${f}`,
+      message: `${f} couldn't be read, so it was ignored. The site uses the default text for it.`,
+    }));
+    let routes: readonly string[] = ROUTES;
+    if (input.appDir) {
+      routes = listRoutes(input.appDir);
+      if (routes.join("\n") !== [...ROUTES].sort().join("\n")) {
+        extra.push({ level: "soft", field: "SEO", message: "The site's page list is out of date. A developer needs to run `npm run seo:routes`." });
+      }
+    }
+    const { seo, issues } = buildSeoData({ parsed: read.parsed, blog: input.blog, manifest: input.manifest, commit: contentCommit(input.contentDir), routes });
+    return { seo, issues, problems: [...seoProblems(issues), ...extra] };
   } catch (err) {
     return crashed(err);
   }

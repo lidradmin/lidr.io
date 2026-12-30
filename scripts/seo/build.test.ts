@@ -1,11 +1,12 @@
 // scripts/seo/build.test.ts
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { EMPTY_BLOG, type BlogData } from "../../lib/blog/types";
 import { parseSeoFiles } from "../../lib/seo/parse";
+import { ROUTES } from "../../lib/seo/routes.generated";
 import { EMPTY_SEO } from "../../lib/seo/types";
 import { buildSeoData, finishSeoForBuild, readSeoForBuild, seoProblems } from "./build";
 import { contentCommit, readSeoFiles } from "./load";
@@ -59,7 +60,7 @@ describe("loading from a content checkout", () => {
     writeFileSync(join(dir, "seo", "site.yml"), "aiCrawlers: allow\n");
     writeFileSync(join(dir, "authors.yml"), "authors: []\n");
     writeFileSync(join(dir, "tags.yml"), "ignored: true\n");
-    expect(Object.keys(readSeoFiles(dir)).sort()).toEqual(["authors.yml", "seo/pages/about.yml", "seo/redirects/a.yaml", "seo/site.yml"]);
+    expect(Object.keys(readSeoFiles(dir).files).sort()).toEqual(["authors.yml", "seo/pages/about.yml", "seo/redirects/a.yaml", "seo/site.yml"]);
   });
 
   test("contentCommit is the checkout's HEAD, or null outside git", () => {
@@ -69,6 +70,58 @@ describe("loading from a content checkout", () => {
     git("init", "-q");
     git("commit", "-q", "--allow-empty", "-m", "x");
     expect(contentCommit(dir)).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  test("contentCommit is null for a folder inside some other git repo", () => {
+    const repo = realpathSync(mkContent());
+    const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, stdio: "pipe" });
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "x");
+    const sub = join(repo, "sub");
+    mkdirSync(sub);
+    expect(contentCommit(sub)).toBeNull();
+    expect(contentCommit(repo)).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  test("an unreadable file is skipped and reported; the others still load", () => {
+    const dir = mkContent();
+    mkdirSync(join(dir, "seo", "pages"), { recursive: true });
+    writeFileSync(join(dir, "seo", "pages", "about.yml"), "title: About the Lidr team\n");
+    writeFileSync(join(dir, "seo", "pages", "pricing.yml"), "title: y\n");
+    chmodSync(join(dir, "seo", "pages", "pricing.yml"), 0o000);
+    const r = readSeoFiles(dir);
+    expect(Object.keys(r.files)).toEqual(["seo/pages/about.yml"]);
+    expect(r.unreadable).toEqual(["seo/pages/pricing.yml"]);
+    const read = readSeoForBuild(dir);
+    expect(read.error).toBeUndefined();
+    const out = finishSeoForBuild(read, { contentDir: dir, blog, manifest: {} });
+    expect(out.seo.pages.about).toEqual({ title: "About the Lidr team" });
+    expect(out.problems).toEqual([expect.objectContaining({ level: "soft", message: expect.stringContaining("seo/pages/pricing.yml") })]);
+    chmodSync(join(dir, "seo", "pages", "pricing.yml"), 0o644);
+  });
+
+  test("a page missing from the generated list is reported, and the live list is used for validation", () => {
+    const dir = mkContent();
+    mkdirSync(join(dir, "seo", "redirects"), { recursive: true });
+    writeFileSync(join(dir, "seo", "redirects", "a.yml"), "from: /old/\nto: /brand-new/\n");
+    const app = mkdtempSync(join(tmpdir(), "seo-app-"));
+    for (const r of [...ROUTES.map((x) => x.replace(/^\/|\/$/g, "")), "brand-new"]) {
+      mkdirSync(join(app, r), { recursive: true });
+      writeFileSync(join(app, r, "page.tsx"), "");
+    }
+    const out = finishSeoForBuild(readSeoForBuild(dir), { contentDir: dir, blog, manifest: {}, appDir: app });
+    expect(out.seo.redirects).toEqual([{ from: "/old/", to: "/brand-new/" }]);
+    expect(out.problems).toEqual([
+      { level: "soft", field: "SEO", message: "The site's page list is out of date. A developer needs to run `npm run seo:routes`." },
+    ]);
+  });
+
+  test("no drift → no problem", () => {
+    const dir = mkContent();
+    mkdirSync(join(dir, "seo"));
+    writeFileSync(join(dir, "seo", "site.yml"), "aiCrawlers: allow\n");
+    const out = finishSeoForBuild(readSeoForBuild(dir), { contentDir: dir, blog, manifest: {}, appDir: join(process.cwd(), "app") });
+    expect(out.problems).toEqual([]);
   });
 
   test("no seo/ folder and no authors.yml → empty SEO data and no _seo problems", () => {

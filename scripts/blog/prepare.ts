@@ -46,7 +46,7 @@ async function main() {
     if (check) rmSync(publicDir, { recursive: true, force: true });
   }
   const { data, report, manifest } = result;
-  const seoResult = finishSeoForBuild(seoRead, { contentDir, blog: data, manifest });
+  const seoResult = finishSeoForBuild(seoRead, { contentDir, blog: data, manifest, appDir: join(cwd, "app") });
   if (seoResult.problems.length) report.problems._seo = seoResult.problems;
 
   const si = process.argv.indexOf("--since");

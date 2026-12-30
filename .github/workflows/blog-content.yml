@@ -1,7 +1,7 @@
 name: Blog code vs live content
 on:
   pull_request:
-    paths: ["lib/blog/**", "scripts/blog/**", "app/blog/**", "components/blog/**", "workers/**", "package-lock.json", ".github/workflows/blog-content.yml"]
+    paths: ["lib/blog/**", "scripts/blog/**", "app/blog/**", "components/blog/**", "lib/seo/**", "scripts/seo/**", "app/**", "workers/**", "package-lock.json", ".github/workflows/blog-content.yml"]
   workflow_dispatch:
 permissions:
   contents: read
